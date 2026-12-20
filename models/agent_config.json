@@ -1,0 +1,48 @@
+{
+  "dqn": {
+    "episodes": 1500,
+    "hidden": 64,
+    "lr": 0.001,
+    "batch": 64,
+    "buffer": 30000,
+    "warmup": 1000,
+    "eps_start": 1.0,
+    "eps_end": 0.05,
+    "eps_decay_frac": 0.6,
+    "target_sync": 400,
+    "updates_per_step": 0.25,
+    "reward_scale": 100.0,
+    "lam": 0.002,
+    "beta": 0.5,
+    "alpha": 1.0,
+    "budget_fracs": [
+      0.1,
+      0.25,
+      0.5
+    ]
+  },
+  "onestep_iters": 1500,
+  "seeds": 5,
+  "seed_list": [
+    4
+  ],
+  "stride": 2,
+  "train_windows": 75,
+  "train_tiles": 190,
+  "feature_names": [
+    "row",
+    "col",
+    "ndvi_mean",
+    "ndvi_std",
+    "ndbi_mean",
+    "ndbi_std",
+    "ndwi_mean",
+    "ndwi_std",
+    "bsi_mean",
+    "bsi_std",
+    "mndwi_mean",
+    "mndwi_std",
+    "coarse_prob_mean",
+    "coarse_conf_mean"
+  ]
+}

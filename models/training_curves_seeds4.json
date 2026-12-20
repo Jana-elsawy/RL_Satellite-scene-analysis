@@ -1,0 +1,64 @@
+{
+  "dqn": [
+    [
+      {
+        "episode": 250,
+        "eps": 0.737,
+        "mean_return": -0.0146,
+        "gain_recovered": 0.1617,
+        "updates": 344
+      },
+      {
+        "episode": 500,
+        "eps": 0.473,
+        "mean_return": 0.00348,
+        "gain_recovered": 0.4289,
+        "updates": 720
+      },
+      {
+        "episode": 750,
+        "eps": 0.209,
+        "mean_return": 0.01028,
+        "gain_recovered": 0.6264,
+        "updates": 1077
+      },
+      {
+        "episode": 1000,
+        "eps": 0.05,
+        "mean_return": 0.01573,
+        "gain_recovered": 0.6666,
+        "updates": 1425
+      },
+      {
+        "episode": 1250,
+        "eps": 0.05,
+        "mean_return": 0.00886,
+        "gain_recovered": 0.6099,
+        "updates": 1730
+      },
+      {
+        "episode": 1500,
+        "eps": 0.05,
+        "mean_return": 0.01774,
+        "gain_recovered": 0.6769,
+        "updates": 2045
+      }
+    ]
+  ],
+  "onestep": [
+    [
+      {
+        "iter": 500,
+        "mean_reward": 0.02788
+      },
+      {
+        "iter": 1000,
+        "mean_reward": 0.01512
+      },
+      {
+        "iter": 1500,
+        "mean_reward": 0.01028
+      }
+    ]
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "iou": {
+    "urban": {
+      "reference_pixels": 498290,
+      "coarse": 0.547,
+      "coarse_precision": 0.672,
+      "coarse_recall": 0.747,
+      "fine": 0.658,
+      "fine_precision": 0.768,
+      "fine_recall": 0.822
+    },
+    "vegetation": {
+      "reference_pixels": 428134,
+      "coarse": 0.648,
+      "coarse_precision": 0.852,
+      "coarse_recall": 0.731,
+      "fine": 0.727,
+      "fine_precision": 0.878,
+      "fine_recall": 0.808
+    },
+    "water": {
+      "reference_pixels": 13442,
+      "coarse": 0.389,
+      "coarse_precision": 0.429,
+      "coarse_recall": 0.806,
+      "fine": 0.621,
+      "fine_precision": 0.69,
+      "fine_recall": 0.862
+    },
+    "bare": {
+      "reference_pixels": 600138,
+      "coarse": 0.731,
+      "coarse_precision": 0.849,
+      "coarse_recall": 0.84,
+      "fine": 0.79,
+      "fine_precision": 0.886,
+      "fine_recall": 0.879
+    }
+  },
+  "agent": {
+    "urban": {
+      "dqn": 0.7332,
+      "uncertainty": 0.7363,
+      "random": 0.7307,
+      "coarse_only": 0.718,
+      "full": 0.7682
+    },
+    "vegetation": {
+      "dqn": 0.8153,
+      "uncertainty": 0.8307,
+      "random": 0.8188,
+      "coarse_only": 0.8077,
+      "full": 0.858
+    },
+    "water": {
+      "dqn": 0.0083,
+      "uncertainty": 0.0527,
+      "random": 0.008,
+      "coarse_only": 0.0044,
+      "full": 0.0464
+    },
+    "bare": {
+      "dqn": 0.85,
+      "uncertainty": 0.8575,
+      "random": 0.8548,
+      "coarse_only": 0.853,
+      "full": 0.8644
+    }
+  }
+}
