@@ -72,11 +72,11 @@ repository private, three instructors added as read collaborators.
 
 | Field | Answer |
 |---|---|
-| Group number | [gNN from the Moodle PDF] |
-| Team members (name, ID) | [two students] |
-| Project title | RL tile selection for Sentinel-2 built-up mapping over Greater Cairo |
-| Image owner (GitHub username) | [owner] |
-| Full image name | ghcr.io/[owner, lowercase]/proj-[gNN]:submission |
+| Group number | 25 (g25) |
+| Team members (name, ID) | Jana Mahmoud Fouad, 202301597; Soha Essam, 202300335 |
+| Project title | RL-Based Intelligent Region Selection for Efficient Satellite Image Analysis (tile selection for Sentinel-2 mapping over Greater Cairo) |
+| Image owner | Docker Hub: janaelsawy; GitHub: Jana-elsawy |
+| Full image name | Docker Hub: janaelsawy/dsai402-2627-rl-based-intelligent-region-selection-for-efficient-satellite-image-analysis:final (GitHub registry variant: ghcr.io/jana-elsawy/proj-g25:submission) |
 | Digest | [sha256:... printed by docker push] |
 | Project kind | web |
 | Port / Health path / Login | 8000 / `/healthz` / none |
@@ -85,4 +85,4 @@ repository private, three instructors added as read collaborators.
 | `batch-net` justification | n/a (the web demo needs no outside network; everything is baked in) |
 | Hardware used for training | local Windows 10 PC, 4 CPU cores, no GPU: coarse U-Net 13 min, fine U-Net 32 min, agents about 5 min per seed (5 seeds), front-page RGB models and agent about 35 min, data download about 35 min |
 | What to look at, and what lands in /out | Open `http://localhost:8000`: upload any colour picture seen from above, tick what to look for, choose DQN or Greedy and a budget, and read the percentages and charts. `http://localhost:8000/research` shows the held-out test area of the Greater Cairo / Giza study area (186 tiles, 76 km²), the tiles a chosen policy sends to the expensive fine U-Net, the merged built-up map, and how eight policies (random, NDBI, low NDVI, coarse-model uncertainty, ridge ranker, one-step REINFORCE, the project's Double DQN, an oracle) score at the same budget against the coarse-only and fine-everywhere references. Nothing is written to `/out` by the web demo (the batch evaluation in the same image, `--entrypoint python ... /app/src/run.py`, writes `summary.md`, `metrics.json`, `results.csv`, figures and `selected_tiles_dqn_25pct.csv` there). Headline: fine everywhere gains +0.038 F1 over coarse only; the DQN recovers 13/30/51 % of that gap but is not better than the uncertainty heuristic. |
-| What to try | 1. On the front page upload a satellite-view picture and say how much ground it shows. 2. Switch DQN/Greedy, move the budget slider and tick "Show the parts we looked at closely". 3. On `/research`, leave "Double DQN" at 25 % and switch the map layer to "Merged map", then compare it with "Uncertainty ranking" and "Random". 4. `/upload` takes five Sentinel-2 band files. |
+| What to try | 1. On the front page upload a satellite-view picture and say how much ground it shows. 2. Switch DQN/Greedy, move the budget slider and tick "Show the parts we looked at closely". 3. On `/research`, leave "Double DQN" at 25 % and switch the map layer to "Merged map", then compare it with "Greedy" and "Random". 4. `/upload` takes five Sentinel-2 band files. |

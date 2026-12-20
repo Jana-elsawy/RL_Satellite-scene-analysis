@@ -14,3 +14,6 @@ cache/
 sample_upload/
 team_split/
 scripts/models/
+
+data/s2/s2_2021_median_10m.tif
+data/rgb/probs.npz
