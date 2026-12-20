@@ -1,0 +1,193 @@
+{
+  "script_version": "0.1.0",
+  "created_utc": "2026-12-17T14:48:09.153017Z",
+  "aoi_file": "RL-project.geojson",
+  "crs": "EPSG:32636",
+  "pixel_m": 10,
+  "width": 3072,
+  "height": 2688,
+  "bounds": [
+    298240.0,
+    3315840.0,
+    328960.0,
+    3342720.0
+  ],
+  "tile_m": 640,
+  "pad_m": 320.0,
+  "year": 2021,
+  "args": {
+    "aoi": "C:\\Users\\Jana\\Desktop\\RL_proejct\\RL-project.geojson",
+    "out": "C:\\Users\\Jana\\Desktop\\RL_proejct\\data",
+    "year": "2021",
+    "max_cloud": "10.0",
+    "max_dates": "8",
+    "min_valid": "0.9",
+    "min_covered": "0.2",
+    "select": "spaced",
+    "pad_m": "320.0",
+    "grid_m": "640",
+    "dry_run": "False",
+    "skip_s2": "False",
+    "skip_labels": "False",
+    "no_preview": "True"
+  },
+  "sentinel2": {
+    "scenes": [
+      {
+        "date": "2021-01-01",
+        "covered_fraction": 0.6117,
+        "clear_fraction_of_covered": 0.9138,
+        "items": [
+          "S2B_MSIL2A_20210101T084249_R064_T36RUU_20210102T021558"
+        ],
+        "kept": true
+      },
+      {
+        "date": "2021-03-24",
+        "covered_fraction": 1.0,
+        "clear_fraction_of_covered": 0.9833,
+        "items": [
+          "S2A_MSIL2A_20210324T082611_R021_T36RUU_20210324T194419",
+          "S2A_MSIL2A_20210324T082611_R021_T36RTU_20210324T183650"
+        ],
+        "kept": true
+      },
+      {
+        "date": "2021-05-13",
+        "covered_fraction": 1.0,
+        "clear_fraction_of_covered": 0.9553,
+        "items": [
+          "S2A_MSIL2A_20210513T082601_R021_T36RUU_20210605T161229",
+          "S2A_MSIL2A_20210513T082601_R021_T36RTU_20210605T122758"
+        ],
+        "kept": true
+      },
+      {
+        "date": "2021-06-25",
+        "covered_fraction": 0.6338,
+        "clear_fraction_of_covered": 0.9879,
+        "items": [
+          "S2A_MSIL2A_20210625T083601_R064_T36RUU_20210626T042031",
+          "S2A_MSIL2A_20210625T083601_R064_T36RTU_20210626T043109"
+        ],
+        "kept": true
+      },
+      {
+        "date": "2021-08-01",
+        "covered_fraction": 1.0,
+        "clear_fraction_of_covered": 0.9969,
+        "items": [
+          "S2A_MSIL2A_20210801T082611_R021_T36RUU_20210801T232804",
+          "S2A_MSIL2A_20210801T082611_R021_T36RTU_20210801T223438"
+        ],
+        "kept": true
+      },
+      {
+        "date": "2021-09-08",
+        "covered_fraction": 0.6385,
+        "clear_fraction_of_covered": 0.9953,
+        "items": [
+          "S2B_MSIL2A_20210908T083559_R064_T36RUU_20210908T232619",
+          "S2B_MSIL2A_20210908T083559_R064_T36RTU_20210909T002212"
+        ],
+        "kept": true
+      },
+      {
+        "date": "2021-10-23",
+        "covered_fraction": 0.3928,
+        "clear_fraction_of_covered": 0.851,
+        "items": [
+          "S2A_MSIL2A_20211023T084021_R064_T36RTU_20211023T194957"
+        ],
+        "kept": false
+      },
+      {
+        "date": "2021-12-29",
+        "covered_fraction": 0.9876,
+        "clear_fraction_of_covered": 0.9896,
+        "items": [
+          "S2A_MSIL2A_20211229T083351_R021_T36RUU_20211230T142635"
+        ],
+        "kept": true
+      }
+    ],
+    "bands": [
+      "B02",
+      "B03",
+      "B04",
+      "B08",
+      "B11"
+    ],
+    "composite": "per-pixel median of SCL-clear pixels",
+    "scl_valid": [
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "worldcover": {
+    "items": [
+      "ESA_WorldCover_10m_2021_v200_N30E030",
+      "ESA_WorldCover_10m_2021_v200_N27E030"
+    ],
+    "histogram_inside_polygon": [
+      {
+        "class": 10,
+        "name": "Tree cover",
+        "pixels": 263237,
+        "percent": 6.97,
+        "km2": 26.32
+      },
+      {
+        "class": 20,
+        "name": "Shrubland",
+        "pixels": 90283,
+        "percent": 2.39,
+        "km2": 9.03
+      },
+      {
+        "class": 30,
+        "name": "Grassland",
+        "pixels": 85245,
+        "percent": 2.26,
+        "km2": 8.52
+      },
+      {
+        "class": 40,
+        "name": "Cropland",
+        "pixels": 874375,
+        "percent": 23.15,
+        "km2": 87.44
+      },
+      {
+        "class": 50,
+        "name": "Built-up",
+        "pixels": 1277014,
+        "percent": 33.82,
+        "km2": 127.7
+      },
+      {
+        "class": 60,
+        "name": "Bare / sparse vegetation",
+        "pixels": 1142164,
+        "percent": 30.25,
+        "km2": 114.22
+      },
+      {
+        "class": 80,
+        "name": "Permanent water",
+        "pixels": 39203,
+        "percent": 1.04,
+        "km2": 3.92
+      },
+      {
+        "class": 90,
+        "name": "Herbaceous wetland",
+        "pixels": 4826,
+        "percent": 0.13,
+        "km2": 0.48
+      }
+    ]
+  }
+}
