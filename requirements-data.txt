@@ -1,0 +1,7 @@
+# Offline data-preparation tooling only (scripts/download_data.py). Not needed inside the graded container.
+# Versions below are the ones the script was first run with (Python 3.10, Windows).
+pystac-client==0.9.1
+planetary-computer==1.0.0
+rasterio==1.4.4
+numpy==2.2.6
+matplotlib==3.10.9

@@ -1,0 +1,6 @@
+# Runtime for the rltiles package and the segmentation models.
+# torch is the CPU build: pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+numpy==2.2.6
+gymnasium==1.4.0
+torch==2.11.0
+rasterio==1.4.4
