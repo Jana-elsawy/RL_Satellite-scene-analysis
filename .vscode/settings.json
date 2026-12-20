@@ -1,0 +1,8 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["tests"],
+  "python.analysis.extraPaths": ["${workspaceFolder}/src"],
+  "terminal.integrated.env.windows": { "PYTHONPATH": "${workspaceFolder}/src", "PYTHONIOENCODING": "utf-8" },
+  "files.exclude": { "**/__pycache__": true, "**/.pytest_cache": true }
+}

@@ -1,0 +1,114 @@
+# Runs on every pull request into main (build and test only) and on manual dispatch.
+# Builds the submission image (kind: web) on a Linux amd64 runner, starts it as the graders do and checks the
+# health path and the demo, then (only if asked)
+# pushes it to ghcr.io. Manual trigger: Actions > build-image > Run workflow.
+#
+# push = false (default): build and test only; nothing leaves GitHub's runner except the test output artifact.
+# push = true: also pushes ghcr.io/<owner>/proj-<group>:submission. It logs in with the repository secret
+#   GHCR_TOKEN if you created one (a classic token with ONLY write:packages), otherwise with the workflow's
+#   own GITHUB_TOKEN. After a push: keep the package Private and add the teaching account with the Read role
+#   (docs/submission_metadata.md).
+name: build-image
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      group:
+        description: "Group id from the Moodle PDF, e.g. g07 (lowercase)"
+        required: true
+        default: "g00"
+      push:
+        description: "Push the image to ghcr.io after the test passes"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: build-image-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join the study-area data parts (the 66 MB file is stored as 8 MB parts so it can be pushed)
+        run: |
+          cat assets/study_area.npz.part* > assets/study_area.npz
+          python3 -c "import zipfile; z=zipfile.ZipFile('assets/study_area.npz'); print('npz ok, members:', z.namelist())"
+      - name: Check the baked-in data and weights are present
+        run: |
+          ls -la assets models | head -40
+          test -s assets/study_area.npz && test -s models/fine_unet.pt && test -s models/dqn_seed0.pt
+      - name: Build (linux/amd64)
+        env:
+          GROUP_INPUT: ${{ inputs.group }}
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          GROUP="$(echo "${GROUP_INPUT:-g00}" | tr 'A-Z' 'a-z')"
+          echo "IMAGE=ghcr.io/${OWNER}/proj-${GROUP}:submission" >> "$GITHUB_ENV"
+          docker build --platform linux/amd64 --provenance=false -t "ghcr.io/${OWNER}/proj-${GROUP}:submission" .
+          docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | head -3
+      - name: Run as the graders do for a web project (read-only root, no capabilities, 4 CPUs, 8 GB, non-root, port on localhost)
+        run: |
+          mkdir -p sample_data sample_out && chmod 777 sample_out
+          PORT=8000; HEALTH=/healthz
+          docker run --rm -d --name webtest -p 127.0.0.1:$PORT:$PORT --read-only --tmpfs /tmp:rw,size=2g,exec,mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges --memory 8g --cpus 4 \
+            -v "$PWD/sample_data":/data:ro -v "$PWD/sample_out":/out:rw "$IMAGE"
+          SECONDS=0
+          until curl -fsS "http://127.0.0.1:$PORT$HEALTH" > /dev/null 2>&1; do
+            [ "$SECONDS" -lt 120 ] || { echo "not serving after 120 s"; docker logs webtest; exit 1; }
+            sleep 1
+          done
+          echo "serving after ${SECONDS}s (limit 120 s)"
+          until curl -fsS "http://127.0.0.1:$PORT/api/status" | grep -q '"ready": true'; do
+            [ "$SECONDS" -lt 120 ] || { echo "models not ready after 120 s"; docker logs webtest; exit 1; }
+            sleep 1
+          done
+          echo "demo fully ready after ${SECONDS}s"
+          curl -fsS -o /dev/null -w "GET / -> %{http_code} %{size_download} B\n" "http://127.0.0.1:$PORT/"
+          curl -fsS "http://127.0.0.1:$PORT/api/run?budget=0.25" -o web_run25.json
+          for L in base label coarse fine; do curl -fsS -o /dev/null -w "layer $L -> %{http_code} %{size_download} B\n" "http://127.0.0.1:$PORT/layer/$L.png"; done
+          curl -fsS -o /dev/null -w "layer merged -> %{http_code} %{size_download} B\n" "http://127.0.0.1:$PORT/layer/merged.png?policy=dqn&budget=0.25"
+          python3 - <<'PY'
+          import csv, json, statistics as st
+          r = json.load(open("web_run25.json"))
+          rows = list(csv.DictReader(open("docs/results/results.csv")))
+          worst = 0.0
+          for pol, q in r["policies"].items():
+              ref = st.mean(float(x["f1"]) for x in rows if x["policy"] == pol and x["budget"] == "0.25")
+              worst = max(worst, abs(q["f1"][0] - ref))
+          print("largest F1 difference vs docs/results/results.csv at 25 %:", round(worst, 5))
+          assert worst < 1e-3, worst
+          PY
+          docker logs webtest | tail -15
+          docker stop webtest
+      - name: Batch evaluation from the same image (checks the numbers against the stored run)
+        run: |
+          rm -rf sample_out && mkdir -p sample_out && chmod 777 sample_out
+          SECONDS=0
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,size=2g,exec,mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges --memory 8g --cpus 4 \
+            -v "$PWD/sample_data":/data:ro -v "$PWD/sample_out":/out:rw \
+            --entrypoint python "$IMAGE" /app/src/run.py --data /data --out /out 2>&1 | tee run_stdout.log
+          test "${PIPESTATUS[0]}" -eq 0
+          test -s sample_out/summary.md
+          echo "batch wall time: ${SECONDS}s"
+          diff -u docs/results/results.csv sample_out/results.csv | head -40 || true
+      - name: Image digest and size
+        run: |
+          docker image inspect "$IMAGE" --format 'id={{.Id}} size={{.Size}} os/arch={{.Os}}/{{.Architecture}} user={{.Config.User}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: container-test-output
+          path: |
+            sample_out
+            run_stdout.log
+      - name: Push to ghcr.io (only if push = true)
+        if: ${{ inputs.push }}
+        run: |
+          echo "${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
+          docker push "$IMAGE"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE"

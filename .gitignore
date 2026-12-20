@@ -1,0 +1,15 @@
+.venv/
+data/
+__pycache__/
+*.pyc
+
+# build artefacts for the Docker image and local container tests
+assets/*
+# the 66 MB study-area file is committed as 8 MB parts (assets/study_area.npz.part00 ...) so it can be pushed
+!assets/study_area.npz.part*
+sample_data/
+sample_out/
+docker_test/
+cache/
+sample_upload/
+team_split/

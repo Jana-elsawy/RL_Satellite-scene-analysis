@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL tile selection for Sentinel-2 built-up mapping</title>
+<style>
+  :root { --ink:#1b2430; --mute:#5b6675; --line:#dfe4ea; --bg:#f5f7fa; --card:#fff; --acc:#d62728; --acc2:#e8572e; --blue:#2a6fdb; --grey:#98a2b0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#18212d; color:#fff; padding:18px 24px; }
+  header h1 { margin:0 0 4px; font-size:21px; font-weight:650; }
+  header p { margin:0; color:#b9c4d2; max-width:980px; }
+  main { max-width:1280px; margin:0 auto; padding:18px 24px 40px; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:18px; align-items:start; }
+  @media (max-width: 1000px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { margin:0 0 10px; font-size:15px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); font-weight:650; }
+  label { display:block; font-weight:600; margin:10px 0 4px; }
+  select, input[type=range] { width:100%; }
+  select { padding:7px 8px; font-size:15px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  .hint { color:var(--mute); font-size:13px; margin:2px 0 0; }
+  .layers label { display:inline-flex; gap:6px; align-items:center; font-weight:500; margin:2px 14px 2px 0; }
+  .mapwrap { position:relative; width:100%; line-height:0; border-radius:6px; overflow:hidden; background:#222; }
+  .mapwrap img, .mapwrap canvas { position:absolute; left:0; top:0; width:100%; height:100%; }
+  .mapwrap img.sizer { position:relative; }
+  #tip { position:fixed; z-index:30; pointer-events:none; background:rgba(20,26,36,.96); color:#fff; padding:8px 10px; border-radius:6px; font-size:12.5px; line-height:1.45; display:none; max-width:min(330px,90vw); }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--mute); margin-top:8px; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .stat b { display:block; font-size:24px; line-height:1.15; }
+  .stat span { font-size:12.5px; color:var(--mute); }
+  .bars { margin-top:6px; }
+  .brow { display:grid; grid-template-columns:150px 1fr 118px; gap:8px; align-items:center; padding:3px 0; font-size:13.5px; }
+  .brow.sel { font-weight:650; }
+  .track { position:relative; height:16px; background:#eef1f5; border-radius:4px; }
+  .fill { position:absolute; left:0; top:0; bottom:0; border-radius:4px; background:var(--grey); }
+  .brow.sel .fill { background:var(--acc); }
+  .brow.ref .fill { background:#b9c1cc; }
+  .whisk { position:absolute; top:7px; height:2px; background:#222; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; color:var(--mute); }
+  .brow.sel .num { color:var(--ink); }
+  .verdict { margin-top:10px; padding:10px 12px; background:#fff7e6; border:1px solid #f0d9a8; border-radius:8px; font-size:14px; }
+  .loading { position:fixed; inset:0; background:rgba(245,247,250,.96); z-index:20; display:flex; align-items:center; justify-content:center; text-align:center; }
+  .loading .box { background:#fff; border:1px solid var(--line); border-radius:12px; padding:26px 34px; max-width:480px; }
+  .spin { width:34px; height:34px; border:4px solid #dbe2ea; border-top-color:var(--acc); border-radius:50%; margin:0 auto 12px; animation:sp 1s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  details { margin-top:8px; } summary { cursor:pointer; font-weight:600; }
+  ol, ul { padding-left:20px; margin:6px 0; } code { background:#eef1f5; padding:1px 5px; border-radius:4px; font-size:13px; }
+  img.fig { width:100%; border:1px solid var(--line); border-radius:6px; margin-top:6px; }
+  footer { color:var(--mute); font-size:12.5px; margin-top:18px; }
+  table { border-collapse:collapse; width:100%; font-size:13.5px; } th,td { text-align:right; padding:4px 8px; border-bottom:1px solid var(--line); } th:first-child,td:first-child { text-align:left; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Which satellite tiles deserve a closer look?</h1>
+  <p>A cheap coarse segmentation covers every tile of Greater Cairo / Giza. A policy then picks which tiles get the expensive fine (10&nbsp;m) segmentation, under a budget. Choose a policy and a budget below and see what it picks, the merged built-up map it produces, and how it scores. <a href="/upload" style="color:#ffd23f;font-weight:600">Analyse your own image →</a> · <a href="/" style="color:inherit;font-weight:650">← Simple view</a></p>
+  <p style="margin-top:8px;color:#fff"><b>What is being detected: built-up land</b> (buildings, roads and other man-made surfaces, ESA WorldCover class 50). Orange pixels on the map are what a model calls built-up.</p>
+</header>
+
+<div class="loading" id="loading"><div class="box"><div class="spin"></div><b id="lstage">Starting…</b><div class="hint" id="lhint">Loading the models and the study area. This takes a few seconds to a minute.</div></div></div>
+
+<main>
+  <div class="grid">
+    <section class="card">
+      <h2>Held-out test area</h2>
+      <div class="layers" id="layers"></div>
+      <div class="mapwrap" id="mapwrap">
+        <img class="sizer" id="base" alt="True-colour Sentinel-2 composite of the test tiles">
+        <img id="over" alt="">
+        <canvas id="cv"></canvas>
+      </div>
+      <div id="tip"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:#e8572e"></i>built-up (model or reference)</span>
+        <span><i class="sw" style="background:rgba(214,39,40,.35);border:1px solid #d62728"></i>tile sent to the fine U-Net</span>
+        <span><i class="sw" style="background:#555"></i>dimmed: not in the test blocks</span>
+      </div>
+      <p class="hint" id="mapnote"></p>
+    </section>
+
+    <section>
+      <div class="card">
+        <h2>Choose a policy and a budget</h2>
+        <label for="policy">Policy</label>
+        <select id="policy"></select>
+        <p class="hint" id="pdesc"></p>
+        <label for="budget">Budget: <span id="bval"></span> of the test tiles may be analysed with the fine model</label>
+        <input type="range" id="budget" min="5" max="60" step="5" value="25">
+        <div class="cards" style="margin-top:12px">
+          <div class="stat"><b id="sF1">–</b><span>merged-map F1 (built-up)</span></div>
+          <div class="stat"><b id="sTiles">–</b><span>tiles analysed (of <span id="sTotal">–</span>)</span></div>
+          <div class="stat"><b id="sGap">–</b><span>of the coarse-to-fine gap recovered</span></div>
+        </div>
+        <div class="verdict" id="verdict"></div>
+      </div>
+
+      <div class="card" style="margin-top:18px">
+        <h2>All policies at this budget (merged-map F1)</h2>
+        <div class="bars" id="bars"></div>
+        <p class="hint">Bars start at the coarse-only score and end at the fine-everywhere score, the most any selection can recover. Whiskers show the spread over 5 seeds for the stochastic policies.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid" style="margin-top:18px" id="explain">
+    <section class="card">
+      <h2>Reward function</h2>
+      <p style="margin:0 0 6px">For inspecting tile <i>i</i>:</p>
+      <p style="margin:0 0 6px;font-size:17px"><code id="rf">r = g<sub>i</sub> − λ</code> &nbsp; with &nbsp; <code>g<sub>i</sub> = (ΔTP<sub>i</sub> − α·ΔFP<sub>i</sub>) / G</code></p>
+      <p class="hint">ΔTP, ΔFP: correct and false built-up pixels the fine model adds over the coarse one on that tile. G: built-up pixels in the 8×8 window. At the end of an episode, each useful tile left out (g &gt; λ) costs <code>−β (g − λ)</code>.</p>
+      <p class="hint" id="rconst"></p>
+      <div id="rcounts" style="margin:8px 0"></div>
+      <table><thead><tr><th>Policy</th><th>Mean episode reward</th></tr></thead><tbody id="rtable"></tbody></table>
+      <p class="hint">The reward needs the reference labels. It is used to <b>train</b> the agent; when choosing tiles the agent never sees it.</p>
+    </section>
+    <section class="card">
+      <h2>Why these tiles?</h2>
+      <p class="hint">The agent sees only cheap features of each tile, what it has already inspected, and the budget left. Averages for the selected policy:</p>
+      <table><thead><tr><th>Tile feature</th><th>Picked</th><th>Not picked</th></tr></thead><tbody id="wtable"></tbody></table>
+      <p id="wnote" style="margin:8px 0 0"></p>
+      <p class="hint">This describes what was picked. It is not the network's reasoning: the DQN is a neural network and gives no explanation of its own.</p>
+    </section>
+  </div>
+
+  <div class="grid" style="margin-top:18px">
+    <section class="card">
+      <h2>Fixed budgets from the evaluation run</h2>
+      <img class="fig" src="/static/budget_curves.png" alt="F1 and IoU against the share of tiles analysed">
+      <details><summary>Where the DQN's tiles fall (25 % budget)</summary><img class="fig" src="/static/selection_map.png" alt="Reference, coarse, merged and fine maps"></details>
+    </section>
+    <section class="card">
+      <h2>What to try</h2>
+      <ol>
+        <li>Pick <b>Double DQN</b> at <b>25 %</b>, then switch the map layer to <i>Merged map</i>: fine detail appears only inside the red tiles.</li>
+        <li>Move the budget slider. More budget helps every policy; the gap to <i>fine everywhere</i> shrinks slowly.</li>
+        <li>Compare <b>DQN</b> with <b>Uncertainty ranking</b> and <b>Random</b> in the bar chart. The verdict box says in words who wins at this budget.</li>
+        <li>Hover over a tile for the cheap features the policies see and, for reference only, the gain the fine model really brings there.</li>
+      </ol>
+      <details><summary>How it works</summary>
+        <p>The coarse U-Net (40&nbsp;m) runs on every tile. For each 8×8-tile window a policy repeatedly picks one tile to re-analyse with the fine U-Net (10&nbsp;m) until the budget is spent or it stops. Policies only see cheap per-tile features (spectral-index statistics from the 40&nbsp;m data, the coarse model's confidence and the tile position), never the labels. The merged map uses the fine result on picked tiles and the coarse result elsewhere, and is scored against ESA WorldCover 2021 built-up over the test tiles.</p>
+        <p>The test blocks were never used for training or tuning: the U-Nets learned from separate blocks, the agent from a third set, with buffers between them.</p>
+      </details>
+      <details><summary>Honest limits</summary>
+        <ul>
+          <li>One study area and 186 test tiles; labels are a satellite-derived product, not hand-drawn.</li>
+          <li>The agent learned from only 190 tiles. On this data it does <b>not</b> beat simple baselines, see the verdict.</li>
+          <li>The fine U-Net is cheap here (about 20&nbsp;ms per tile on a laptop CPU), so scanning everything is feasible; selection pays off only when the fine model is far more expensive or the area far larger.</li>
+          <li>"Net gain" in the tooltip uses the labels and is shown for explanation only; no policy can see it.</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+  <footer id="foot"></footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const DESC = {
+  random: "Random tiles: the floor every method has to beat.",
+  ndbi_rank: "Tiles with the highest mean NDBI first (a built-up index; in this arid scene it also fires on bare soil).",
+  ndvi_low_rank: "Tiles with the lowest mean NDVI first (least vegetation).",
+  uncertainty: "Tiles where the coarse model is least confident first.",
+  ridge_ranker: "A linear model trained to predict each tile's gain from its cheap features.",
+  onestep_reinforce: "One-shot REINFORCE selector that scores all tiles at once (in the spirit of Uzkent et al.).",
+  dqn: "The project's RL agent: a Double DQN that picks tiles one at a time, seeing which ones it already inspected.",
+  oracle: "Cheats: knows the true gain of every tile. An upper bound, not something that could be deployed."
+};
+const NAMES = {random:"Random", ndbi_rank:"NDBI ranking", ndvi_low_rank:"Low-NDVI ranking", uncertainty:"Uncertainty ranking",
+  ridge_ranker:"Ridge gain ranker", onestep_reinforce:"One-step REINFORCE", dqn:"Double DQN (RL)", oracle:"Oracle (upper bound)"};
+const LAYERS = [["base","True colour only"],["label","Reference (WorldCover)"],["coarse","Coarse U-Net only"],["merged","Merged map (selected policy)"],["fine","Fine U-Net everywhere"]];
+const S = {info:null, run:null, policy:"dqn", budget:0.25, layer:"merged", tilemap:new Map(), hover:null, timer:null, req:0};
+
+async function poll() {
+  try {
+    const st = await (await fetch("/api/status")).json();
+    $("lstage").textContent = st.error ? "Something went wrong" : ("Loading: " + st.stage);
+    if (st.error) { $("lhint").textContent = st.error.split("\n").slice(-3).join(" "); return; }
+    if (st.ready) { await init(); return; }
+  } catch (e) {}
+  setTimeout(poll, 1000);
+}
+
+async function init() {
+  S.info = await (await fetch("/api/info")).json();
+  const I = S.info;
+  I.tiles.forEach(t => S.tilemap.set(t.r * I.grid[1] + t.c, t));
+  $("sTotal").textContent = I.tiles_total;
+  $("base").src = "/layer/base.png";
+  $("policy").innerHTML = I.policies.map(p => `<option value="${p}">${NAMES[p]}</option>`).join("");
+  $("policy").value = S.policy;
+  $("layers").innerHTML = LAYERS.map(([k, n]) => `<label><input type="radio" name="layer" value="${k}" ${k === S.layer ? "checked" : ""}>${n}</label>`).join("");
+  $("policy").onchange = e => { S.policy = e.target.value; refresh(); };
+  $("budget").oninput = e => { S.budget = e.target.value / 100; $("bval").textContent = e.target.value + " %"; clearTimeout(S.timer); S.timer = setTimeout(refresh, 150); };
+  document.querySelectorAll("input[name=layer]").forEach(r => r.onchange = e => { S.layer = e.target.value; draw(); updateOverlay(); });
+  $("bval").textContent = "25 %";
+  $("foot").textContent = `Study area: ${I.area_km2} km² of held-out test tiles (${I.tiles_total} tiles of ${I.tile_px * I.pixel_m / 1000} km), UTM zone 36N. Input: ${I.input}. Predictions ${I.predictions}. ` +
+    `Coarse U-Net ${I.timing.coarse_s} s over the scene, fine U-Net ${I.timing.fine_ms_per_tile} ms per tile. Ready ${I.timing.ready_s} s after start.`;
+  const wrap = $("mapwrap");
+  const cv = $("cv");
+  cv.addEventListener("mousemove", onMove); cv.addEventListener("mouseleave", () => { S.hover = null; $("tip").style.display = "none"; draw(); });
+  new ResizeObserver(draw).observe(wrap);
+  $("base").onload = () => { draw(); };
+  $("loading").style.display = "none";
+  await refresh();
+}
+
+async function refresh() {
+  const my = ++S.req;
+  $("pdesc").textContent = DESC[S.policy];
+  const r = await (await fetch("/api/run?budget=" + S.budget)).json();
+  if (my !== S.req) return;
+  S.run = r;
+  render();
+}
+
+function render() {
+  const r = S.run, p = r.policies[S.policy], ref = r.reference;
+  const gap = ref.full_scan.f1 - ref.coarse_only.f1;
+  $("sF1").textContent = p.f1[0].toFixed(3);
+  $("sTiles").textContent = p.tiles_analysed[0].toFixed(p.n_seeds > 1 ? 1 : 0);
+  $("sGap").textContent = Math.round(100 * (p.f1[0] - ref.coarse_only.f1) / gap) + " %";
+  // bars
+  const lo = ref.coarse_only.f1 - 0.004, hi = ref.full_scan.f1 + 0.004, X = v => Math.max(0, Math.min(100, 100 * (v - lo) / (hi - lo)));
+  const row = (name, mu, sd, cls, tiles) => `<div class="brow ${cls}"><div>${name}</div><div class="track"><div class="fill" style="width:${X(mu)}%"></div>` +
+    (sd > 0 ? `<div class="whisk" style="left:${X(mu - sd)}%;width:${X(mu + sd) - X(mu - sd)}%"></div>` : "") + `</div><div class="num">${mu.toFixed(3)}${sd > 0 ? " ±" + sd.toFixed(3) : ""}</div></div>`;
+  let h = row("Coarse U-Net only", ref.coarse_only.f1, 0, "ref");
+  for (const k of S.info.policies) { const q = r.policies[k]; h += row(NAMES[k], q.f1[0], q.n_seeds > 1 ? q.f1[1] : 0, k === S.policy ? "sel" : ""); }
+  h += row("Fine U-Net everywhere", ref.full_scan.f1, 0, "ref");
+  $("bars").innerHTML = h;
+  // verdict (same rule as the evaluation report)
+  const non = ["random","ndbi_rank","ndvi_low_rank","uncertainty","ridge_ranker","onestep_reinforce"];
+  const best = non.reduce((a, b) => r.policies[a].f1[0] >= r.policies[b].f1[0] ? a : b);
+  const d = r.policies.dqn, diff = d.f1[0] - r.policies[best].f1[0];
+  const st = diff > d.f1[1] ? "above" : (Math.abs(diff) <= d.f1[1] ? "within the seed spread of" : "below");
+  $("verdict").innerHTML = `<b>At ${Math.round(r.budget * 100)} % budget:</b> the DQN's F1 is ${d.f1[0].toFixed(4)} (±${d.f1[1].toFixed(4)} over seeds) and recovers ` +
+    `${Math.round(100 * (d.f1[0] - ref.coarse_only.f1) / gap)} % of the coarse-to-fine gap. The best non-RL baseline is <b>${NAMES[best]}</b> at ${r.policies[best].f1[0].toFixed(4)}, ` +
+    `so the DQN is <b>${st}</b> it (${diff >= 0 ? "+" : ""}${diff.toFixed(4)}).`;
+  $("mapnote").textContent = `${NAMES[S.policy]} picked ${p.tiles.length} tiles (seed 0). F1 of the merged map is ${p.f1[0].toFixed(3)}; coarse only ${ref.coarse_only.f1.toFixed(3)}, fine everywhere ${ref.full_scan.f1.toFixed(3)}.`;
+  explain(p, r);
+  updateOverlay(); draw();
+}
+
+function explain(p, r) {
+  const I = S.info, c = I.reward, picked = new Set(p.tiles.map(([a, b]) => a * I.grid[1] + b));
+  const inT = I.tiles.filter(t => picked.has(t.r * I.grid[1] + t.c)), outT = I.tiles.filter(t => !picked.has(t.r * I.grid[1] + t.c));
+  $("rconst").textContent = `λ = ${c.lam} (cost of one fine analysis), α = ${c.alpha}, β = ${c.beta}.`;
+  const right = inT.filter(t => t.g > c.lam).length, missed = outT.filter(t => t.g > c.lam).length;
+  $("rcounts").innerHTML = `<b>${NAMES[S.policy]}</b> (seed 0): <b>${right}</b> right tiles (g &gt; λ), <b>${inT.length - right}</b> wrong tiles (g ≤ λ), <b>${missed}</b> useful tiles left out.`;
+  $("rtable").innerHTML = I.policies.map(k => `<tr style="${k === S.policy ? "font-weight:650;background:#fff1f1" : ""}"><td>${NAMES[k]}</td><td>${r.policies[k].reward.toFixed(4)}</td></tr>`).join("");
+  const mean = (a, k) => a.length ? a.reduce((s, t) => s + t[k], 0) / a.length : 0;
+  $("wtable").innerHTML = [["NDVI (vegetation)", "ndvi"], ["NDBI (built-up index)", "ndbi"], ["Coarse built-up share", "coarse_prob"], ["Coarse model confidence", "coarse_conf"]]
+    .map(([n, k]) => `<tr><td>${n}</td><td>${mean(inT, k).toFixed(3)}</td><td>${mean(outT, k).toFixed(3)}</td></tr>`).join("");
+  const share = a => a.length ? Math.round(100 * a.filter(t => t.net_gain_px > 0).length / a.length) : 0;
+  $("wnote").innerHTML = `Checked afterwards against the labels: the fine model really helped on <b>${share(inT)} %</b> of the picked tiles, against <b>${share(I.tiles)} %</b> of all tiles.`;
+}
+
+function updateOverlay() {
+  const o = $("over");
+  if (S.layer === "base") { o.style.display = "none"; return; }
+  o.style.display = "block";
+  o.src = `/layer/${S.layer}.png?policy=${S.policy}&budget=${S.run ? S.run.budget : S.budget}`;
+}
+
+function geo() {
+  const I = S.info, [r0, r1, c0, c1] = I.box_tiles, w = $("mapwrap").clientWidth, tw = (c1 - c0), th = (r1 - r0);
+  const px = w / tw; return {r0, r1, c0, c1, px, w, h: px * th};
+}
+function draw() {
+  if (!S.info) return;
+  const g = geo(), wrap = $("mapwrap"), cv = $("cv"), dpr = window.devicePixelRatio || 1;
+  cv.width = g.w * dpr; cv.height = g.h * dpr; const x = cv.getContext("2d"); x.scale(dpr, dpr); x.clearRect(0, 0, g.w, g.h);
+  x.lineWidth = 1; x.strokeStyle = "rgba(255,255,255,.28)";
+  for (const t of S.info.tiles) x.strokeRect((t.c - g.c0) * g.px + .5, (t.r - g.r0) * g.px + .5, g.px - 1, g.px - 1);
+  if (S.run && S.layer !== "base") {
+    const p = S.run.policies[S.policy];
+    x.fillStyle = "rgba(214,39,40,.22)"; x.strokeStyle = "#d62728"; x.lineWidth = 2;
+    for (const [r, c] of p.tiles) { x.fillRect((c - g.c0) * g.px, (r - g.r0) * g.px, g.px, g.px); x.strokeRect((c - g.c0) * g.px + 1, (r - g.r0) * g.px + 1, g.px - 2, g.px - 2); }
+  }
+  if (S.hover) { x.lineWidth = 3; x.strokeStyle = "#ffd23f"; x.strokeRect((S.hover.c - g.c0) * g.px + 1.5, (S.hover.r - g.r0) * g.px + 1.5, g.px - 3, g.px - 3); }
+}
+function onMove(e) {
+  const g = geo(), b = $("cv").getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+  const c = g.c0 + Math.floor(mx / g.px), r = g.r0 + Math.floor(my / g.px), t = S.tilemap.get(r * S.info.grid[1] + c);
+  const tip = $("tip");
+  if (!t) { S.hover = null; tip.style.display = "none"; draw(); return; }
+  S.hover = t; const picked = S.run && S.run.policies[S.policy].tiles.some(([a, b2]) => a === r && b2 === c);
+  tip.innerHTML = `<b>tile (row ${r}, col ${c})</b> ${picked ? "· <span style='color:#ff8a8a'>sent to the fine U-Net</span>" : ""}<br>` +
+    `what the policies see: coarse built-up share ${t.coarse_prob}, coarse confidence ${t.coarse_conf}, NDVI ${t.ndvi}, NDBI ${t.ndbi}<br>` +
+    `<span style="color:#b9c4d2">for reference only (uses labels): built-up pixels ${t.built_px}, net pixels gained by the fine model ${t.net_gain_px >= 0 ? "+" : ""}${t.net_gain_px}<br>reward if inspected, g − λ: ${(t.g - S.info.reward.lam).toFixed(4)}</span>`;
+  tip.style.display = "block";
+  const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  let tx = e.clientX + 16, ty = e.clientY + 16;
+  if (tx + tip.offsetWidth > vw - 6) tx = Math.max(6, e.clientX - tip.offsetWidth - 16);
+  if (ty + tip.offsetHeight > vh - 6) ty = Math.max(6, e.clientY - tip.offsetHeight - 16);
+  tip.style.left = tx + "px"; tip.style.top = ty + "px";
+  draw();
+}
+poll();
+</script>
+</body>
+</html>

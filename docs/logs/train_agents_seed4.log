@@ -1,0 +1,14 @@
+RL training set: 75 windows of 8x8 tiles from the VAL blocks (2072 tile slots, 190 distinct tiles), 14 features
+[seed 4] Double DQN, 1500 episodes
+  dqn ep   250  eps 0.74  return -0.0146  gain/oracle 0.162
+  dqn ep   500  eps 0.47  return +0.0035  gain/oracle 0.429
+  dqn ep   750  eps 0.21  return +0.0103  gain/oracle 0.626
+  dqn ep  1000  eps 0.05  return +0.0157  gain/oracle 0.667
+  dqn ep  1250  eps 0.05  return +0.0089  gain/oracle 0.610
+  dqn ep  1500  eps 0.05  return +0.0177  gain/oracle 0.677
+[seed 4] one-step REINFORCE baseline, 1500 iterations  (266s so far)
+  one-step it   500  mean reward +0.0279
+  one-step it  1000  mean reward +0.0151
+  one-step it  1500  mean reward +0.0103
+[seed 4] done in 311s
+saved models/ and docs/figures/training_curves.png

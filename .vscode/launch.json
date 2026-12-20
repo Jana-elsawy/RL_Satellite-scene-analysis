@@ -1,0 +1,50 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "0. Web demo (without Docker, opens http://127.0.0.1:8001)",
+      "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/web_app.py",
+      "args": ["--host", "127.0.0.1", "--port", "8001"],
+      "env": { "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8" }, "console": "integratedTerminal",
+      "serverReadyAction": { "action": "openExternally", "pattern": "listening on 127\\.0\\.0\\.1:(\\d+)",
+                             "uriFormat": "http://127.0.0.1:%s" }
+    },
+    {
+      "name": "1. Evaluate on test blocks (run.py, batch evaluation)",
+      "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/run.py",
+      "args": ["--data", "${workspaceFolder}/sample_data", "--out", "${workspaceFolder}/sample_out",
+               "--models", "${workspaceFolder}/models", "--assets", "${workspaceFolder}/assets"],
+      "env": { "PYTHONUNBUFFERED": "1" }, "console": "integratedTerminal", "justMyCode": true
+    },
+    {
+      "name": "2. Train coarse U-Net", "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/train_unet.py", "args": ["--level", "coarse", "--steps", "1200"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "3. Train fine U-Net", "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/train_unet.py",
+      "args": ["--level", "fine", "--base", "8", "--patch", "96", "--steps", "900"], "console": "integratedTerminal"
+    },
+    {
+      "name": "4. Build scene tables", "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/build_scenes.py", "console": "integratedTerminal"
+    },
+    {
+      "name": "5. Train agents (DQN + baselines, 5 seeds)", "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/train_agents.py", "console": "integratedTerminal"
+    },
+    {
+      "name": "Download data (dry run)", "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/download_data.py", "args": ["--dry-run"], "console": "integratedTerminal"
+    },
+    {
+      "name": "Validate data", "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/validate_data.py", "console": "integratedTerminal"
+    },
+    {
+      "name": "Make spatial split", "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/make_splits.py", "console": "integratedTerminal"
+    }
+  ]
+}

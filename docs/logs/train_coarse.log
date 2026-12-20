@@ -1,0 +1,13 @@
+train/val/test pixels: 1,177,481 / 749,836 / 750,287
+coarse: input (10, 672, 768), patch 48, train cells 73,472
+parameters: 451,489
+step   200  loss 0.6726  val-patch IoU 0.683  (66s)
+step   400  loss 0.4539  val-patch IoU 0.728  (133s)
+step   600  loss 0.7341  val-patch IoU 0.751  (371s)
+step   800  loss 0.6650  val-patch IoU 0.776  (478s)
+step  1000  loss 0.4439  val-patch IoU 0.798  (558s)
+step  1200  loss 0.3958  val-patch IoU 0.799  (788s)
+full-scene inference ...
+train (10 m, threshold 0.5): precision 0.882  recall 0.857  f1 0.869  iou 0.769
+val   (10 m, threshold 0.5): precision 0.869  recall 0.864  f1 0.867  iou 0.764
+saved models/coarse_unet.pt and data/predictions/coarse_prob_10m.npy (799s total)

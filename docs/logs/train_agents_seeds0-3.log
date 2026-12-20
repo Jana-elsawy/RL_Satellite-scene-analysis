@@ -1,0 +1,50 @@
+RL training set: 75 windows of 8x8 tiles from the VAL blocks (2072 tile slots, 190 distinct tiles), 14 features
+[seed 0] Double DQN, 1500 episodes
+  dqn ep   250  eps 0.74  return -0.0178  gain/oracle 0.203
+  dqn ep   500  eps 0.47  return -0.0006  gain/oracle 0.413
+  dqn ep   750  eps 0.21  return +0.0107  gain/oracle 0.510
+  dqn ep  1000  eps 0.05  return +0.0205  gain/oracle 0.656
+  dqn ep  1250  eps 0.05  return +0.0197  gain/oracle 0.687
+  dqn ep  1500  eps 0.05  return +0.0193  gain/oracle 0.768
+[seed 0] one-step REINFORCE baseline, 1500 iterations  (459s so far)
+  one-step it   500  mean reward +0.0063
+  one-step it  1000  mean reward -0.0006
+  one-step it  1500  mean reward +0.0054
+[seed 0] done in 488s
+[seed 1] Double DQN, 1500 episodes
+  dqn ep   250  eps 0.74  return -0.0134  gain/oracle 0.233
+  dqn ep   500  eps 0.47  return +0.0022  gain/oracle 0.516
+  dqn ep   750  eps 0.21  return +0.0085  gain/oracle 0.669
+  dqn ep  1000  eps 0.05  return +0.0131  gain/oracle 0.747
+  dqn ep  1250  eps 0.05  return +0.0205  gain/oracle 0.772
+  dqn ep  1500  eps 0.05  return +0.0239  gain/oracle 0.799
+[seed 1] one-step REINFORCE baseline, 1500 iterations  (269s so far)
+  one-step it   500  mean reward +0.0037
+  one-step it  1000  mean reward +0.0222
+  one-step it  1500  mean reward +0.0126
+[seed 1] done in 318s
+[seed 2] Double DQN, 1500 episodes
+  dqn ep   250  eps 0.74  return -0.0141  gain/oracle 0.296
+  dqn ep   500  eps 0.47  return +0.0037  gain/oracle 0.520
+  dqn ep   750  eps 0.21  return +0.0103  gain/oracle 0.641
+  dqn ep  1000  eps 0.05  return +0.0176  gain/oracle 0.753
+  dqn ep  1250  eps 0.05  return +0.0200  gain/oracle 0.805
+  dqn ep  1500  eps 0.05  return +0.0188  gain/oracle 0.805
+[seed 2] one-step REINFORCE baseline, 1500 iterations  (222s so far)
+  one-step it   500  mean reward +0.0380
+  one-step it  1000  mean reward +0.0301
+  one-step it  1500  mean reward +0.0071
+[seed 2] done in 246s
+[seed 3] Double DQN, 1500 episodes
+  dqn ep   250  eps 0.74  return -0.0162  gain/oracle 0.252
+  dqn ep   500  eps 0.47  return +0.0047  gain/oracle 0.513
+  dqn ep   750  eps 0.21  return +0.0080  gain/oracle 0.647
+  dqn ep  1000  eps 0.05  return +0.0141  gain/oracle 0.736
+  dqn ep  1250  eps 0.05  return +0.0135  gain/oracle 0.813
+  dqn ep  1500  eps 0.05  return +0.0245  gain/oracle 0.801
+[seed 3] one-step REINFORCE baseline, 1500 iterations  (207s so far)
+  one-step it   500  mean reward +0.0173
+  one-step it  1000  mean reward +0.0166
+  one-step it  1500  mean reward +0.0193
+[seed 3] done in 242s
+[seed 4] Double DQN, 1500 episodes

@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Web demo: run in Docker", "type": "shell",
+      "command": "docker rm -f webtest; docker run --rm -d --name webtest -p 127.0.0.1:8000:8000 --read-only --tmpfs '/tmp:rw,size=2g,exec,mode=1777' --cap-drop ALL --security-opt no-new-privileges --memory 8g --cpus 4 rl-tile-selection:web; Start-Sleep -Seconds 15; Start-Process http://127.0.0.1:8000",
+      "options": { "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+      "group": { "kind": "build", "isDefault": true }, "problemMatcher": [] },
+    { "label": "Web demo: stop", "type": "shell", "command": "docker stop webtest", "problemMatcher": [] },
+    { "label": "Docker: build image", "type": "shell",
+      "command": "docker build --platform linux/amd64 -t rl-tile-selection:web .", "group": "build",
+      "problemMatcher": [] },
+    { "label": "Docker: run the batch evaluation (writes to sample_out)", "type": "shell",
+      "command": "docker run --rm --network none --read-only --tmpfs '/tmp:rw,size=2g,exec,mode=1777' --cap-drop ALL --security-opt no-new-privileges --memory 8g --cpus 4 -v '${workspaceFolder}/sample_out:/out:rw' --entrypoint python rl-tile-selection:web /app/src/run.py --data /data --out /out",
+      "options": { "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+      "problemMatcher": [] },
+    { "label": "Run all tests", "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe -m pytest -q", "group": "test",
+      "options": { "env": { "PYTHONIOENCODING": "utf-8" } }, "problemMatcher": [] },
+    { "label": "Pack data for the image", "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe scripts/pack_data.py", "problemMatcher": [] }
+  ]
+}

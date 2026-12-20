@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analyse your own Sentinel-2 image</title>
+<style>
+  :root { --ink:#1b2430; --mute:#5b6675; --line:#dfe4ea; --bg:#f5f7fa; --card:#fff; --acc:#d62728; --grey:#98a2b0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#18212d; color:#fff; padding:18px 24px; }
+  header h1 { margin:0 0 4px; font-size:21px; font-weight:650; }
+  header p { margin:0; color:#b9c4d2; max-width:980px; }
+  header a { color:#ffd23f; }
+  main { max-width:1280px; margin:0 auto; padding:18px 24px 40px; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:18px; align-items:start; }
+  @media (max-width:1000px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:18px; }
+  .card h2 { margin:0 0 10px; font-size:15px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); }
+  label.f { display:block; font-weight:600; margin:10px 0 4px; }
+  select, input[type=range] { width:100%; }
+  select { padding:7px 8px; font-size:15px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button { font:inherit; font-weight:600; padding:8px 14px; border-radius:6px; border:1px solid #18212d; background:#18212d; color:#fff; cursor:pointer; }
+  button.alt { background:#fff; color:#18212d; }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .hint { color:var(--mute); font-size:13px; margin:4px 0; }
+  .msg { margin-top:10px; padding:10px 12px; border-radius:8px; font-size:14px; display:none; }
+  .msg.err { background:#fdecec; border:1px solid #f1b5b5; }
+  .msg.info { background:#eef4ff; border:1px solid #c6d8fb; }
+  .layers label { display:inline-flex; gap:6px; align-items:center; margin:2px 14px 2px 0; }
+  .mapwrap { position:relative; width:100%; line-height:0; border-radius:6px; overflow:hidden; background:#222; }
+  .mapwrap img, .mapwrap canvas { position:absolute; left:0; top:0; width:100%; height:100%; }
+  .mapwrap img.sizer { position:relative; height:auto; }
+  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px; }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .stat b { display:block; font-size:23px; line-height:1.15; }
+  .stat span { font-size:12.5px; color:var(--mute); }
+  table { border-collapse:collapse; width:100%; font-size:13.5px; }
+  th,td { text-align:right; padding:5px 8px; border-bottom:1px solid var(--line); }
+  th:first-child,td:first-child { text-align:left; }
+  tr.sel { font-weight:650; background:#fff1f1; }
+  code { background:#eef1f5; padding:1px 5px; border-radius:4px; font-size:13px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Analyse your own Sentinel-2 image</h1>
+  <p>Upload an image and the saved models map built-up land on it, while the RL agent chooses which tiles deserve the fine model. <a href="/research">← Back to the research view with accuracy scores</a> · <a href="/">Simple view for ordinary pictures</a></p>
+  <p style="margin-top:8px;color:#fff"><b>What is being detected: built-up land</b> (buildings, roads and other man-made surfaces). The models were trained for this one class only.</p>
+</header>
+<main>
+  <div class="grid">
+    <section>
+      <div class="card">
+        <h2>1. Choose the image</h2>
+        <p class="hint">The models need five Sentinel-2 bands at 10 m: <b>B02, B03, B04, B08, B11</b>. Give either
+          <b>five files</b> (<code>.jp2</code> or <code>.tif</code>, one band each, with the band code in the name) or
+          <b>one <code>.npz</code></b> with an array <code>bands</code> of shape (5, H, W). A <code>.jpg</code> or
+          <code>.png</code> picture will not work: it has no infrared bands.</p>
+        <p class="hint">At least 256 × 256 px. Images larger than 1536 px (15 km) are cropped to their centre.</p>
+        <input type="file" id="files" multiple accept=".npz,.jp2,.tif,.tiff">
+        <p><label><input type="checkbox" id="offset"> My product is processing baseline N0400 or higher: subtract the 1000 offset.
+          ESA has added 1000 to every value since 25 January 2022, and also to older images it reprocessed. Look for
+          N0400, N0500 … in the product name. Leave unticked for N02xx/N03xx or Earth Engine "harmonized" data.</label></p>
+        <div class="row">
+          <button id="go">Upload and analyse</button>
+          <button id="sample" class="alt">Try the built-in sample</button>
+        </div>
+        <p class="hint">No files? <a href="/sample.npz" download="sample.npz">Download a sample.npz</a> and upload it.</p>
+        <div class="msg err" id="err"></div>
+        <div class="msg info" id="info"></div>
+      </div>
+
+      <div class="card hidden" id="mapcard">
+        <h2>Map</h2>
+        <div class="layers" id="layers"></div>
+        <div class="mapwrap" id="mapwrap">
+          <img class="sizer" id="base" alt="True-colour view of the uploaded image">
+          <img id="over" alt="">
+          <canvas id="cv"></canvas>
+        </div>
+        <p class="hint">Orange: built-up. Red squares: tiles the selected policy sends to the fine model. Each tile is 640 m.</p>
+      </div>
+    </section>
+
+    <section class="hidden" id="resultcol">
+      <div class="card">
+        <h2>2. Let the agent choose</h2>
+        <label class="f" for="policy">Policy</label>
+        <select id="policy"></select>
+        <label class="f" for="budget">Budget: <span id="bval">25 %</span> of the tiles may get the fine model</label>
+        <input type="range" id="budget" min="5" max="60" step="5" value="25">
+        <div class="cards">
+          <div class="stat"><b id="sTiles">–</b><span>tiles picked (of <span id="sTotal">–</span>)</span></div>
+          <div class="stat"><b id="sKm">–</b><span>built-up km² in the merged map</span></div>
+          <div class="stat"><b id="sCap">–</b><span>of the fine model's changes fall in picked tiles</span></div>
+        </div>
+        <p class="hint" id="refs"></p>
+      </div>
+      <div class="card">
+        <h2>All policies on this image</h2>
+        <table><thead><tr><th>Policy</th><th>Tiles</th><th>Built-up km²</th><th>Changes captured</th></tr></thead><tbody id="tbody"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>Why these tiles?</h2>
+        <p class="hint">Averages of the cheap features the agent sees, for the selected policy:</p>
+        <table><thead><tr><th>Tile feature</th><th>Picked</th><th>Not picked</th></tr></thead><tbody id="wtable"></tbody></table>
+        <p class="hint">This describes what was picked, not the network's reasoning. <b>No reward is shown here:</b> the reward
+          <code>r = g − λ</code> needs reference labels, which an uploaded image does not have. See the reward in the <a href="/research">research view</a>.</p>
+      </div>
+      <div class="card">
+        <h2>How to read this</h2>
+        <p class="hint">An uploaded image has <b>no reference labels</b>, so nothing here is an accuracy score. "Changes captured"
+          counts the pixels where the fine and coarse models disagree: a change is not always a correction. The models were
+          trained on Greater Cairo / Giza in 2021; on other landscapes or seasons their maps can be wrong. Clouds are not masked.</p>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = {random:"Random", ndbi_rank:"NDBI ranking", ndvi_low_rank:"Low-NDVI ranking", uncertainty:"Uncertainty ranking",
+  ridge_ranker:"Ridge gain ranker", onestep_reinforce:"One-step REINFORCE", dqn:"Double DQN (RL)"};
+const LAYERS = [["base","True colour"],["coarse","Coarse model only"],["merged","Merged map"],["fine","Fine model everywhere"]];
+const S = {job:null, meta:null, res:null, layer:"merged", timer:null, req:0};
+
+const newJob = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
+function show(id, text) { $(id).textContent = text; $(id).style.display = text ? "block" : "none"; }
+function busy(on) { $("go").disabled = on; $("sample").disabled = on; }
+
+async function post(url, body) {
+  const r = await fetch(url, {method:"POST", body});
+  let j; try { j = await r.json(); } catch (e) { throw new Error("The server did not answer properly (HTTP " + r.status + ")."); }
+  if (!r.ok || j.error) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+async function run(sample) {
+  show("err", ""); busy(true);
+  const job = newJob(), t0 = Date.now();
+  try {
+    if (!sample) {
+      const files = [...$("files").files];
+      if (!files.length) throw new Error("Choose one .npz file or the five band files first.");
+      for (const [i, f] of files.entries()) {
+        show("info", `Uploading ${f.name} (${i + 1} of ${files.length})…`);
+        await post(`/api/upload/file?job=${job}&name=${encodeURIComponent(f.name)}`, f);
+      }
+    }
+    show("info", "Running the coarse and fine models. This can take from a few seconds to several minutes…");
+    const tick = setInterval(() => show("info", `Running the coarse and fine models… ${Math.round((Date.now() - t0) / 1000)} s`), 1000);
+    let meta;
+    try {
+      meta = await post(sample ? `/api/upload/sample?job=${job}` : `/api/upload/analyze?job=${job}&offset=${$("offset").checked ? 1 : 0}`, "go");
+    } finally { clearInterval(tick); }
+    S.job = job; S.meta = meta;
+    show("info", [`Analysed ${meta.width} × ${meta.height} px (${meta.km[0]} × ${meta.km[1]} km) in ${meta.seconds} s.`, ...meta.notes].join(" "));
+    $("mapcard").classList.remove("hidden"); $("resultcol").classList.remove("hidden");
+    $("base").src = `/upload/layer/base.png?job=${job}`;
+    await refresh();
+  } catch (e) { show("info", ""); show("err", e.message); }
+  busy(false);
+}
+
+async function refresh() {
+  if (!S.job) return;
+  const my = ++S.req, budget = $("budget").value / 100;
+  const r = await fetch(`/api/upload/result?job=${S.job}&budget=${budget}`), j = await r.json();
+  if (my !== S.req) return;
+  if (!r.ok) { show("err", j.error || "Could not get the result."); return; }
+  S.res = j; render();
+}
+
+function render() {
+  const r = S.res, sel = $("policy").value, p = r.policies[sel];
+  $("sTiles").textContent = p.n_tiles; $("sTotal").textContent = r.tiles_total;
+  $("sKm").textContent = p.built_km2.toFixed(1);
+  $("sCap").textContent = Math.round(100 * p.changes_captured) + " %";
+  $("refs").textContent = `Built-up in ${r.area_km2.toFixed(1)} km²: coarse model only ${r.built_km2.coarse.toFixed(1)} km², fine model everywhere ${r.built_km2.fine.toFixed(1)} km².`;
+  $("tbody").innerHTML = Object.keys(NAMES).map(k => {
+    const q = r.policies[k];
+    return `<tr class="${k === sel ? "sel" : ""}"><td>${NAMES[k]}</td><td>${q.n_tiles}</td><td>${q.built_km2.toFixed(1)}</td><td>${(100 * q.changes_captured).toFixed(1)} %</td></tr>`;
+  }).join("");
+  const cols = S.meta.cols, picked = new Set(p.tiles.map(([a, b]) => a * cols + b));
+  const mean = (inside, k) => { const v = r.features.filter((f, i) => picked.has(i) === inside); return v.length ? v.reduce((s, f) => s + f[k], 0) / v.length : 0; };
+  $("wtable").innerHTML = ["NDVI (vegetation)", "NDBI (built-up index)", "Coarse built-up share", "Coarse model confidence"]
+    .map((n, k) => `<tr><td>${n}</td><td>${mean(true, k).toFixed(3)}</td><td>${mean(false, k).toFixed(3)}</td></tr>`).join("");
+  overlay(); draw();
+}
+
+function overlay() {
+  const o = $("over");
+  if (S.layer === "base") { o.style.display = "none"; return; }
+  o.style.display = "block";
+  o.src = `/upload/layer/${S.layer}.png?job=${S.job}&policy=${$("policy").value}&budget=${S.res ? S.res.budget : $("budget").value / 100}`;
+}
+
+function draw() {
+  if (!S.meta) return;
+  const m = S.meta, w = $("mapwrap").clientWidth, h = w * m.height / m.width, cv = $("cv"), dpr = window.devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const x = cv.getContext("2d"), t = w / m.cols; x.scale(dpr, dpr);
+  x.strokeStyle = "rgba(255,255,255,.3)"; x.lineWidth = 1;
+  for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) x.strokeRect(c * t + .5, r * t + .5, t - 1, t - 1);
+  if (S.res && S.layer !== "base") {
+    x.fillStyle = "rgba(214,39,40,.22)"; x.strokeStyle = "#d62728"; x.lineWidth = 2;
+    for (const [r, c] of S.res.policies[$("policy").value].tiles) { x.fillRect(c * t, r * t, t, t); x.strokeRect(c * t + 1, r * t + 1, t - 2, t - 2); }
+  }
+}
+
+$("policy").innerHTML = Object.entries(NAMES).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+$("policy").value = "dqn";
+$("policy").onchange = () => { if (S.res) render(); };
+$("layers").innerHTML = LAYERS.map(([k, n]) => `<label><input type="radio" name="layer" value="${k}" ${k === "merged" ? "checked" : ""}>${n}</label>`).join("");
+document.querySelectorAll("input[name=layer]").forEach(e => e.onchange = ev => { S.layer = ev.target.value; overlay(); draw(); });
+$("budget").oninput = e => { $("bval").textContent = e.target.value + " %"; clearTimeout(S.timer); S.timer = setTimeout(refresh, 200); };
+$("go").onclick = () => run(false);
+$("sample").onclick = () => run(true);
+$("base").onload = draw;
+new ResizeObserver(draw).observe($("mapwrap"));
+</script>
+</body>
+</html>
