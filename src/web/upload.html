@@ -121,7 +121,7 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const NAMES = {random:"Random", ndbi_rank:"NDBI ranking", ndvi_low_rank:"Low-NDVI ranking", uncertainty:"Uncertainty ranking",
+const NAMES = {random:"Random", ndbi_rank:"NDBI ranking", ndvi_low_rank:"Low-NDVI ranking", uncertainty:"Greedy (least sure first)",
   ridge_ranker:"Ridge gain ranker", onestep_reinforce:"One-step REINFORCE", dqn:"Double DQN (RL)"};
 const LAYERS = [["base","True colour"],["coarse","Coarse model only"],["merged","Merged map"],["fine","Fine model everywhere"]];
 const S = {job:null, meta:null, res:null, layer:"merged", timer:null, req:0};

@@ -136,7 +136,7 @@
       <ol>
         <li>Pick <b>Double DQN</b> at <b>25 %</b>, then switch the map layer to <i>Merged map</i>: fine detail appears only inside the red tiles.</li>
         <li>Move the budget slider. More budget helps every policy; the gap to <i>fine everywhere</i> shrinks slowly.</li>
-        <li>Compare <b>DQN</b> with <b>Uncertainty ranking</b> and <b>Random</b> in the bar chart. The verdict box says in words who wins at this budget.</li>
+        <li>Compare <b>DQN</b> with <b>Greedy</b> and <b>Random</b> in the bar chart. The verdict box says in words who wins at this budget.</li>
         <li>Hover over a tile for the cheap features the policies see and, for reference only, the gain the fine model really brings there.</li>
       </ol>
       <details><summary>How it works</summary>
@@ -162,13 +162,13 @@ const DESC = {
   random: "Random tiles: the floor every method has to beat.",
   ndbi_rank: "Tiles with the highest mean NDBI first (a built-up index; in this arid scene it also fires on bare soil).",
   ndvi_low_rank: "Tiles with the lowest mean NDVI first (least vegetation).",
-  uncertainty: "Tiles where the coarse model is least confident first.",
+  uncertainty: "Greedy: always take the tile where the coarse model is least confident next.",
   ridge_ranker: "A linear model trained to predict each tile's gain from its cheap features.",
   onestep_reinforce: "One-shot REINFORCE selector that scores all tiles at once (in the spirit of Uzkent et al.).",
   dqn: "The project's RL agent: a Double DQN that picks tiles one at a time, seeing which ones it already inspected.",
   oracle: "Cheats: knows the true gain of every tile. An upper bound, not something that could be deployed."
 };
-const NAMES = {random:"Random", ndbi_rank:"NDBI ranking", ndvi_low_rank:"Low-NDVI ranking", uncertainty:"Uncertainty ranking",
+const NAMES = {random:"Random", ndbi_rank:"NDBI ranking", ndvi_low_rank:"Low-NDVI ranking", uncertainty:"Greedy (least sure first)",
   ridge_ranker:"Ridge gain ranker", onestep_reinforce:"One-step REINFORCE", dqn:"Double DQN (RL)", oracle:"Oracle (upper bound)"};
 const LAYERS = [["base","True colour only"],["label","Reference (WorldCover)"],["coarse","Coarse U-Net only"],["merged","Merged map (selected policy)"],["fine","Fine U-Net everywhere"]];
 const S = {info:null, run:null, policy:"dqn", budget:0.25, layer:"merged", tilemap:new Map(), hover:null, timer:null, req:0};

@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Budgeted tile selection with reinforcement learning for Sentinel-2 mapping: final report</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm 20mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; color: #1d232b; margin: 0 auto; max-width: 178mm; }
+  h1 { font-size: 24pt; line-height: 1.15; margin: 0 0 6pt; color: #12335f; }
+  h2 { font-size: 15pt; color: #12335f; border-bottom: 1.5px solid #c9d5e4; padding-bottom: 3pt; margin: 22pt 0 8pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; color: #1f4e8c; margin: 14pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 7pt; }
+  ul, ol { margin: 0 0 8pt 0; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9.2pt; background: #eef2f7; padding: 0 3pt; border-radius: 2px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; background: #eef2f7; padding: 8pt 10pt; border-radius: 4px; white-space: pre-wrap; margin: 0 0 9pt; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 4pt; font-size: 9.6pt; break-inside: avoid; }
+  th { background: #12335f; color: #fff; text-align: left; padding: 4pt 6pt; font-weight: 600; }
+  td { padding: 3.5pt 6pt; border-bottom: 1px solid #dde4ee; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.hl td { font-weight: 600; background: #e6eefa !important; }
+  figure { margin: 8pt 0 10pt; break-inside: avoid; text-align: center; }
+  figure img { max-width: 100%; }
+  figcaption { font-size: 9pt; color: #555f6d; margin-top: 3pt; text-align: left; }
+  .cover { padding: 26mm 0 14mm; border-bottom: 3px solid #12335f; margin-bottom: 14pt; }
+  .cover .sub { font-size: 13pt; color: #3b4a5e; margin-bottom: 18pt; }
+  .meta td { border: none; padding: 2pt 6pt 2pt 0; background: none !important; font-size: 10.5pt; }
+  .meta td:first-child { color: #5b6878; width: 38mm; }
+  .box { border-left: 4px solid #1f4e8c; background: #f0f5fc; padding: 8pt 11pt; margin: 8pt 0 10pt; break-inside: avoid; }
+  .warn { border-left-color: #b8651b; background: #fdf4ea; }
+  .todo { background: #fff3c4; padding: 0 3pt; }
+  .small { font-size: 9pt; color: #555f6d; }
+  .pb { break-before: page; }
+  svg text { font-family: "Segoe UI", Calibri, Arial, sans-serif; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="small" style="letter-spacing:.08em; text-transform:uppercase; margin-bottom:10pt;">DSAI 402 · Reinforcement learning · Final report</div>
+  <h1>Which tiles are worth a closer look?<br>Budgeted tile selection with reinforcement learning for Sentinel-2 land-cover mapping</h1>
+  <div class="sub">Study area: Greater Cairo / Giza, Egypt · Track: Engineer</div>
+  <table class="meta">
+    <tr><td>Team</td><td>Jana Mahmoud Fouad (202301597)<br>Soha Essam (202300335)</td></tr>
+    <tr><td>Mentor</td><td>Eng. Bassant Raafat</td></tr>
+    <tr><td>Date</td><td>20 December 2026</td></tr>
+    <tr><td>Code</td><td>github.com/Jana-elsawy/RL_Satellite-scene-analysis</td></tr>
+  </table>
+</div>
+
+<h2 style="margin-top:0">Summary</h2>
+<p>Looking at every part of a big satellite image with a strong model takes time and compute. So we asked a simple question: can a program learn to look closely only where it matters? We built a system where a cheap <b>coarse U-Net</b> (40 m pixels) scans the whole scene first. Then a reinforcement-learning agent decides which tiles are worth a second look from an expensive <b>fine U-Net</b> (10 m pixels), within a fixed budget. The result is a merged map: fine detail on the tiles the agent chose, coarse detail everywhere else. We tested it on built-up areas in a 377.6 km² patch of Greater Cairo and Giza, using ESA WorldCover 2021 as the reference.</p>
+<p>What we hand in is a Docker image that runs on an ordinary laptop CPU. It loads the trained weights, scores every policy on test areas the models never saw, and serves a web demo. We also made a friendlier second demo: you upload a normal RGB picture, tick what you want to find (buildings, vegetation, water, bare ground), pick Greedy or DQN and a budget, and the page shows where the system looked and what it found.</p>
+<div class="box">
+  <b>The honest result.</b> On the test areas (186 tiles, scored once, five agent seeds), running the fine model everywhere gives an F1 of 0.819, against 0.781 for the coarse model alone. So the most any tile-picking method can win is +0.038 F1. Our Double DQN wins back 13 %, 30 % and 51 % of that when it may inspect 10 %, 25 % and 50 % of the tiles. <b>It does not beat simple baselines.</b> At 10 % and 25 % it ties with just ranking tiles by how unsure the coarse model is, and at 50 % it falls behind (0.801 against 0.807). So reinforcement learning did not pay off on this data. What we do have is a working, reproducible system and a clear picture of why.
+</div>
+
+<h2>1. Problem and domain</h2>
+<p>Most of a satellite scene is easy: open desert, fields, or solid city blocks that almost any model labels correctly. A few tiles are tricky (mixed edges, scattered buildings, shadows) and gain a lot from a better model. If that better model is expensive, the real question becomes which tiles deserve it. Uzkent et al. (2020) asked the same thing for very large images, using a learned policy to choose which regions get a high-resolution detector.</p>
+<p>We adapted that idea to land-cover mapping. We swapped the detector for two segmentation models and used free Sentinel-2 imagery, so anyone can repeat every step on a laptop. The person we have in mind is an analyst who needs a land-cover map of a city region but has limited compute, or limited time to review results.</p>
+
+<h2>2. Study area and data</h2>
+<table>
+  <tr><th>Item</th><th>Value</th></tr>
+  <tr><td>Area</td><td>One polygon in <code>RL-project.geojson</code>, about 377.6 km², centred near 31.05 °E, 30.07 °N (Greater Cairo and Giza), UTM zone 36N. It lies across the Sentinel-2 tiles 36RTU and 36RUU.</td></tr>
+  <tr><td>Imagery</td><td>Sentinel-2 L2A, 2021 median composite of 7 clear dates, 5 bands: B02, B03, B04 (visible), B08 (near infrared), B11 (shortwave infrared), at 10 m. Downloaded from the Planetary Computer.</td></tr>
+  <tr><td>Reference labels</td><td>ESA WorldCover 2021, binary built-up (class 50) for the main experiment. These are a satellite-derived product, not hand-drawn ground truth.</td></tr>
+  <tr><td>Tiles</td><td>64 × 64 pixels (640 m); 921 tiles have their centre inside the polygon.</td></tr>
+  <tr><td>Why 2021</td><td>The imagery and the WorldCover product must describe the same year, and WorldCover version 200 is the 2021 map. A different year would mix imagery with labels from another date.</td></tr>
+</table>
+<figure>
+  <img src="../study_area.png" alt="Study area polygon and tile grid">
+  <figcaption>Figure 1. The study area (right) with its 640 m tile grid, and its position in UTM zone 36N across two Sentinel-2 tiles (left).</figcaption>
+</figure>
+
+<h3>Spatial split, with no leakage</h3>
+<p>The scene is divided into blocks of 8 × 8 tiles (5.12 km). Whole blocks are assigned to one of three roles, and a buffer of two tiles around the validation and test blocks is removed from training so that no training pixel touches them.</p>
+<table>
+  <tr><th>Role</th><th>Used for</th><th class="n">Pixels (10 m)</th></tr>
+  <tr><td>Train blocks</td><td>fitting the two U-Nets</td><td class="n">1,177,481</td></tr>
+  <tr><td>Validation blocks</td><td>training the agent and the ridge baseline (the U-Nets never saw them, so their predictions are honest)</td><td class="n">749,836</td></tr>
+  <tr><td>Test blocks</td><td>the reported numbers, evaluated once</td><td class="n">750,287</td></tr>
+</table>
+<p>Normalisation statistics come from training pixels only, and labels never enter the agent's observation (this is covered by a unit test). Train-block tiles are not used for the agent because the U-Nets' in-sample predictions would shrink the coarse-to-fine gap and teach the agent the wrong thing.</p>
+
+<h2>3. The two segmentation models</h2>
+<table>
+  <tr><th></th><th>Coarse U-Net</th><th>Fine U-Net</th></tr>
+  <tr><td>Input resolution</td><td>40 m (a quarter of the pixels)</td><td>10 m</td></tr>
+  <tr><td>Input channels</td><td colspan="2">10 = the 5 bands plus 5 spectral indices (NDVI, NDBI, NDWI, BSI, MNDWI)</td></tr>
+  <tr><td>Width, depth</td><td>base 16, depth 3</td><td>base 8, depth 3</td></tr>
+  <tr><td>Parameters</td><td class="n">451,489</td><td class="n">113,617</td></tr>
+  <tr><td>Training</td><td>1,200 steps, 48-px patches, 13 min on 4 CPU cores</td><td>900 steps, 96-px patches, 32 min on 4 CPU cores</td></tr>
+  <tr><td>Validation F1 / IoU at 10 m</td><td class="n">0.867 / 0.764</td><td class="n">0.882 / 0.788</td></tr>
+  <tr><td>Cost on a laptop CPU</td><td>4.4 s for the whole test scene</td><td>about 24 ms per tile (about 4 s for all 186 test tiles)</td></tr>
+</table>
+<p class="small">Both models are trained from scratch. The project update had proposed a pretrained encoder for the fine model; it was not used because it needs a roughly 45 MB download that was not approved, and because the project must run on CPU. This is a deviation from the plan, listed again in the limitations.</p>
+
+<h2>4. MDP formulation and environment</h2>
+<p>One episode is one window of 8 × 8 tiles. The coarse model has already run over it. The agent then spends a budget of fine inspections.</p>
+<table>
+  <tr><th>Part</th><th>Definition</th></tr>
+  <tr><td>State</td><td>For each tile, 14 cheap features: mean and standard deviation of NDVI, NDBI, NDWI, BSI and MNDWI from the 40 m data, the coarse model's mean probability and mean confidence, and the tile's row and column. Plus: which tiles are already inspected, what inspection revealed (the fine model's built-up share), and the remaining budget.</td></tr>
+  <tr><td>Actions</td><td>Pick one uninspected, valid tile for fine analysis, or <b>stop</b>. Invalid actions are masked and rejected.</td></tr>
+  <tr><td>Reward for inspecting tile <i>i</i></td><td><code>g_i − λ</code>, where <code>g_i = (ΔTP_i − α·ΔFP_i) / G</code> is the gain in correctly labelled pixels (false positives weighted by α = 1, normalised by the window's total gain G) and <code>λ = 0.002</code> is the price of one inspection.</td></tr>
+  <tr><td>Penalty for stopping early</td><td>When the agent stops or runs out of budget, it receives <code>−β · Σ (g_j − λ)</code> over the tiles it left uninspected that were worth inspecting (g_j &gt; λ), with β = 0.5.</td></tr>
+  <tr><td>Budgets</td><td>10 %, 25 % and 50 % of the window's tiles.</td></tr>
+  <tr><td>Why this reward</td><td>It pays for what the user cares about (better pixels) and charges for what it costs (an inspection), so the agent should not inspect tiles that gain nothing. Because each tile's gain does not depend on the order of inspection, a learned policy has to beat a supervised "predict the gain, take the top k" baseline to justify itself. The constants λ and β were set from the distribution of gains on the validation windows and were not tuned on the test blocks.</td></tr>
+</table>
+
+<svg viewBox="0 0 700 150" width="100%" role="img" aria-label="Pipeline diagram" style="margin:6pt 0 4pt">
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#1f4e8c"/></marker></defs>
+  <g font-size="12" text-anchor="middle" fill="#12335f">
+    <rect x="4"   y="40" width="108" height="56" rx="6" fill="#eef2f7" stroke="#9bb7d4"/><text x="58"  y="64">Sentinel-2</text><text x="58" y="80">scene</text>
+    <rect x="150" y="40" width="108" height="56" rx="6" fill="#eef2f7" stroke="#9bb7d4"/><text x="204" y="64">Coarse U-Net</text><text x="204" y="80">every tile, 40 m</text>
+    <rect x="296" y="40" width="108" height="56" rx="6" fill="#dde8f7" stroke="#1f4e8c"/><text x="350" y="64">RL agent</text><text x="350" y="80">pick tile or stop</text>
+    <rect x="442" y="40" width="108" height="56" rx="6" fill="#eef2f7" stroke="#9bb7d4"/><text x="496" y="64">Fine U-Net</text><text x="496" y="80">chosen tiles, 10 m</text>
+    <rect x="588" y="40" width="108" height="56" rx="6" fill="#eef2f7" stroke="#9bb7d4"/><text x="642" y="64">Merged map</text><text x="642" y="80">+ metrics</text>
+  </g>
+  <g stroke="#1f4e8c" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M112 68H148"/><path d="M258 68H294"/><path d="M404 68H440"/><path d="M550 68H586"/>
+    <path d="M496 96V126H350V98" stroke-dasharray="4 3"/>
+  </g>
+  <text x="423" y="140" font-size="11" fill="#555f6d" text-anchor="middle">what inspection revealed is fed back to the agent</text>
+</svg>
+<p class="small" style="text-align:center">Figure 2. The pipeline. The loop at the bottom is the agent's observation of tiles it has already inspected.</p>
+
+<h2>5. Policies compared</h2>
+<table>
+  <tr><th>Policy</th><th>Kind</th><th>What it does</th></tr>
+  <tr><td>Coarse only</td><td>reference</td><td>No fine tiles. The lower bound.</td></tr>
+  <tr><td>Full scan</td><td>reference</td><td>Fine model on every tile. The upper bound that any policy could reach.</td></tr>
+  <tr><td>Oracle</td><td>reference</td><td>Knows each tile's true gain and picks the best ones. The ceiling for a selection policy.</td></tr>
+  <tr><td>Random</td><td>baseline</td><td>Chooses tiles at random (5 seeds).</td></tr>
+  <tr><td>NDBI rank, NDVI-low rank</td><td>rule</td><td>Ranks tiles by a built-up or low-vegetation index.</td></tr>
+  <tr><td>Uncertainty rank (the demo's "Greedy")</td><td>rule</td><td>Inspects the tiles where the coarse model is least sure first.</td></tr>
+  <tr><td>Ridge ranker</td><td>supervised</td><td>Regression predicting each tile's gain from its 14 features, then top-k.</td></tr>
+  <tr><td>One-step REINFORCE</td><td>RL</td><td>A policy-gradient baseline in the style of Uzkent et al.</td></tr>
+  <tr><td><b>Double DQN</b></td><td>RL (this work)</td><td>Permutation-equivariant per-tile Q-network (64 hidden units) with a separate stop output; 1,500 episodes per seed, learning rate 0.001, batch 64, replay buffer 30,000, exploration 1.0 → 0.05 over the first 60 % of episodes, target network synced every 400 steps; 5 seeds.</td></tr>
+</table>
+
+<h2 class="pb">6. Results on the held-out test blocks</h2>
+<p>The test set is 5 windows and 186 tiles (about 76 km²), evaluated once with seed 0 and five agent seeds. All numbers are merged-map scores against the WorldCover built-up reference. The full tables, including precision, recall and IoU, are in <code>docs/results/summary.md</code>.</p>
+<table>
+  <tr><th>Merged-map F1</th><th class="n">10 % of tiles</th><th class="n">25 %</th><th class="n">50 %</th></tr>
+  <tr><td>Coarse U-Net only (no fine tiles)</td><td class="n" colspan="3">0.781</td></tr>
+  <tr><td>Random tiles</td><td class="n">0.784 ± 0.001</td><td class="n">0.791 ± 0.001</td><td class="n">0.802 ± 0.001</td></tr>
+  <tr><td>NDBI rank</td><td class="n">0.783</td><td class="n">0.787</td><td class="n">0.800</td></tr>
+  <tr><td>NDVI-low rank</td><td class="n">0.782</td><td class="n">0.787</td><td class="n">0.799</td></tr>
+  <tr><td>Uncertainty rank</td><td class="n">0.785</td><td class="n">0.793</td><td class="n"><b>0.807</b></td></tr>
+  <tr><td>Ridge ranker</td><td class="n">0.786</td><td class="n">0.792</td><td class="n">0.805</td></tr>
+  <tr><td>One-step REINFORCE</td><td class="n">0.786 ± 0.001</td><td class="n">0.793 ± 0.002</td><td class="n">0.804 ± 0.002</td></tr>
+  <tr class="hl"><td>Double DQN</td><td class="n">0.786 ± 0.001</td><td class="n">0.793 ± 0.002</td><td class="n">0.801 ± 0.002</td></tr>
+  <tr><td>Oracle</td><td class="n">0.795</td><td class="n">0.805</td><td class="n">0.809</td></tr>
+  <tr><td>Fine U-Net on every tile (full scan)</td><td class="n" colspan="3">0.819</td></tr>
+</table>
+<p class="small">± is the standard deviation over 5 agent seeds. Deterministic policies have one value. Tiles analysed: 18, 46 and 93 of 186.</p>
+
+<figure>
+  <img src="fig_gap_recovered.png" alt="Share of possible gain recovered by policy">
+  <figcaption>Figure 3. Share of the possible coarse-to-fine gain that each policy recovers. The dashed line is what any choice of tiles would give if gain were spread evenly. Uncertainty ranking is the best non-RL method at 50 %; the DQN sits close to random.</figcaption>
+</figure>
+<figure>
+  <img src="../results/budget_curves.png" alt="F1 and IoU against budget for all policies">
+  <figcaption>Figure 4. Merged-map F1 and IoU against the share of tiles analysed, for every policy. The oracle shows how much room a perfect selector would have; the learned and rule-based selectors all lie far below it.</figcaption>
+</figure>
+
+<h3>Reading the numbers</h3>
+<ul>
+  <li>The prize is small. The fine model everywhere improves F1 by only 0.038 (0.781 → 0.819), and even a perfect oracle at 25 % only reaches 0.805.</li>
+  <li><b>The DQN does not beat the simple baselines.</b> At 10 % and 25 % it is within the seed spread of the best non-RL method (+0.0005 and −0.0002 F1). At 50 % it is 0.006 below the uncertainty ranking, and it stops early (86 of the 93 allowed tiles) at slightly lower F1.</li>
+  <li>Most policies are separated by less than the seed-to-seed wobble (0.001 to 0.002). We only say one policy is better than another where the gap is clearly bigger than that: the oracle against everyone, and at 50 % uncertainty ranking against the DQN.</li>
+</ul>
+
+<h3>Selected tiles</h3>
+<figure>
+  <img src="../results/selection_map.png" alt="Reference, coarse, merged and full-scan maps">
+  <figcaption>Figure 5. Left to right: the WorldCover reference, the coarse model alone, the merged map when the DQN picks 25 % of tiles (red squares), and the fine model everywhere. Grey areas are outside the test blocks. The squares cluster in and around built-up areas, where the models differ most. The chosen tiles are in <code>docs/results/selected_tiles_dqn_25pct.csv</code>.</figcaption>
+</figure>
+
+<h2>7. Training the agent</h2>
+<figure>
+  <img src="../figures/training_curves.png" alt="DQN training curves">
+  <figcaption>Figure 6. DQN training. Left: the share of the oracle's gain that the agent recovers in its training episodes (with exploration). Right: the mean episode return. Seeds 0 to 3 are plotted; seed 4 was trained in a second run and is included in all test numbers.</figcaption>
+</figure>
+<p>The agent does learn something. By the last episodes it wins back about 68 to 80 % of what the oracle could, depending on the seed, and its average return climbs from negative to about +0.02. The interesting part is the gap between that and the test result. The agent trained on <b>75 windows with only 190 different tiles</b> (the validation blocks; any other tile would have given the U-Nets' in-sample, too-good predictions). With so little to learn from, it ends up memorising those tiles rather than finding a rule that carries over to new ones.</p>
+
+<h2>8. Where the agent works and where it fails</h2>
+<h3>A post-hoc check on the test tables (nothing was tuned on it)</h3>
+<table>
+  <tr><th>Question</th><th>Answer</th></tr>
+  <tr><td>Is the gain concentrated in a few tiles?</td><td>Yes. The best 25 % of tiles hold 72 % of the total gain. Selection is worth doing in principle.</td></tr>
+  <tr><td>Can cheap features tell which tiles those are?</td><td>Barely. Within a window, the rank correlation with the true gain is +0.27 for the coarse model's uncertainty and about 0 for the spectral indices and the ridge regression (+0.01).</td></tr>
+  <tr><td>Do the spectral indices help?</td><td>NDBI misleads in this arid scene: bare soil and desert are bright in NDBI too (AUC 0.28 for built-up against bare soil). That is why the NDBI rank is no better than random.</td></tr>
+</table>
+<div class="box warn"><b>Why we think the DQN falls short.</b> To pick well, the agent has to guess which tiles will gain before it inspects them, and the cheap features we give it say very little about that. The best clue is how unsure the coarse model is, and a one-line rule already uses that fully. So there is little left for a learned policy to find, and 190 training tiles are too few for it to dig deeper.</div>
+<h3>Where it works</h3>
+<ul>
+  <li>At 10 % and 25 % budgets it keeps up with the best baseline, and its five seeds agree with each other.</li>
+  <li>Its chosen tiles cluster in and around built-up areas rather than being spread evenly (selection map, Figure 5).</li>
+  <li>It respects the budget, and masked actions (an already inspected tile, or no budget left) are rejected by the environment (covered by unit tests).</li>
+</ul>
+<h3>Where it fails</h3>
+<ul>
+  <li>At a 50 % budget it stops early and ends up below uncertainty ranking.</li>
+  <li>At no budget is it clearly better than random picking, beyond the seed-to-seed spread.</li>
+  <li>It has only seen one area and 190 tiles, so we can't say how it would do somewhere else.</li>
+</ul>
+
+<h2 class="pb">9. The picture demo (four categories from an RGB image)</h2>
+<p>After the main study we wanted something anyone could try, not just people who know satellite bands. So we built a second pipeline for the web demo that needs only red, green and blue, which means any normal overhead picture works. It looks for four categories, taken from the same WorldCover reference: <b>urban</b> (class 50), <b>vegetation</b> (classes 10, 20, 30, 40, 90, 95), <b>water</b> (80) and <b>bare ground</b> (60).</p>
+<ul>
+  <li>The user uploads a picture, optionally says how much ground it shows (the picture is shrunk to about 10 m per pixel if it is more detailed, never enlarged), ticks the categories to look for, chooses <b>Greedy</b> (inspect the least-sure squares first) or <b>DQN</b>, and sets a budget from 5 % to 100 % of the squares.</li>
+  <li>The page shows a headline, the share of each category, a before/after slider with the inspected squares outlined, a donut chart, and zone grids. Each category carries a reliability badge from the fine model's IoU: "good" at 0.70 or more, "fair" from 0.45, otherwise "rough".</li>
+  <li>With several categories ticked, each policy picks squares for one category at a time and takes turns. Asking the DQN for "any of these" made it stop at zero squares, so this was changed.</li>
+</ul>
+<figure>
+  <img src="fig_rgb_iou.png" alt="IoU of coarse and fine model for the four categories">
+  <figcaption>Figure 7. Picture-pipeline IoU on the validation and test blocks. The fine model is better in every category; the gain is largest for water.</figcaption>
+</figure>
+<table>
+  <tr><th>Category</th><th class="n">Reference pixels</th><th class="n">IoU coarse</th><th class="n">IoU fine</th><th class="n">F1 at 25 %: DQN</th><th class="n">Greedy</th><th class="n">Random</th></tr>
+  <tr><td>Urban</td><td class="n">498,290</td><td class="n">0.547</td><td class="n">0.658</td><td class="n">0.733</td><td class="n">0.736</td><td class="n">0.731</td></tr>
+  <tr><td>Vegetation</td><td class="n">428,134</td><td class="n">0.648</td><td class="n">0.727</td><td class="n">0.815</td><td class="n">0.831</td><td class="n">0.819</td></tr>
+  <tr><td>Water</td><td class="n">13,442</td><td class="n">0.389</td><td class="n">0.621</td><td class="n" colspan="3">not meaningful (too few pixels)</td></tr>
+  <tr><td>Bare ground</td><td class="n">600,138</td><td class="n">0.731</td><td class="n">0.790</td><td class="n">0.850</td><td class="n">0.858</td><td class="n">0.855</td></tr>
+</table>
+<p>The picture matches the main study: <b>Greedy is as good as the DQN or better</b> in every category that has enough pixels to judge. We kept both in the demo on purpose, so you can try them side by side and see this for yourself. The models learned from an RGB rendering of our study area, so they work best on overhead pictures of similar places. Photos taken from the ground, or pictures zoomed in very far, are outside what they have seen and will give rougher answers. We have not tested the zoomed-in case on real high-resolution imagery.</p>
+
+<h2>10. Engineering: running system, reproducibility and cost</h2>
+<p>We chose the Engineer track, so how the system runs matters as much as the model itself.</p>
+<h3>The container</h3>
+<table>
+  <tr><th>Property</th><th>Result</th></tr>
+  <tr><td>Image</td><td>Web image, 1.79 GB, <code>linux/amd64</code>; contains the code, the trained weights (about 3 MB), the packed study area and the README.</td></tr>
+  <tr><td>Default behaviour</td><td>Starts the web demo on port 8000 (<code>/healthz</code> for the health check, <code>/</code> the picture demo, <code>/research</code> the research view with the reward and the selected tiles, <code>/upload</code> raw five-band upload). No training at run time.</td></tr>
+  <tr><td>Batch mode</td><td>The same image runs <code>/app/src/run.py</code> through <code>--entrypoint python</code>: it loads the saved models, evaluates all policies on the test blocks and writes <code>results.csv</code> and a summary. About 50 s on a 4-core laptop; 8 s on a GitHub runner.</td></tr>
+  <tr><td>Resource limits</td><td>Started with the graders' flags (<code>--read-only</code>, <code>--tmpfs /tmp</code>, <code>--cap-drop ALL</code>, <code>no-new-privileges</code>, 4 CPUs, 8 GB, non-root user, empty <code>/data</code> and <code>/out</code>), it answered <code>/healthz</code> with HTTP 200 after 10 to 22 s in every run (limit: 120 s) and logged no errors.</td></tr>
+  <tr><td>CPU only</td><td>PyTorch CPU build; no GPU anywhere.</td></tr>
+  <tr><td>Load time</td><td>Fully loaded in 42 s and 94 s on two runs on the development PC. On a third run, with under 1 GB of free RAM on the host, it took about 470 s. On a GitHub Actions runner it was ready in 3 s.</td></tr>
+</table>
+<h3>Reproducibility</h3>
+<ul>
+  <li>Library versions are pinned in <code>requirements.txt</code> and <code>requirements-docker.txt</code> (Python 3.10.11, NumPy 2.2.6, PyTorch 2.11.0 CPU in the recorded run); seeds are fixed.</li>
+  <li>The demo's numbers match the batch evaluation to within 0.00001 F1 for every policy except Random. On the GitHub runner the largest difference was 0.00033, the Random policy.</li>
+  <li>114 unit tests cover the environment, the reward, masking, leakage guards, the models and the web app; all pass. A GitHub Actions workflow builds the image, starts it with the graders' flags, checks the health, the page and the layers, compares the demo's F1 with <code>docs/results/results.csv</code>, and runs the batch evaluation from the same image.</li>
+  <li>The whole pipeline is scripted (<code>scripts/</code>): download, validate, split, train both U-Nets, build scene tables, train agents, pack data, evaluate. The long steps take about 13 and 32 minutes (U-Nets) and 5 minutes per agent seed on a 4-core CPU.</li>
+</ul>
+<h3>Cost of inference</h3>
+<table>
+  <tr><th>Step</th><th class="n">Time</th></tr>
+  <tr><td>Coarse U-Net over the whole 186-tile test scene</td><td class="n">4.4 s</td></tr>
+  <tr><td>Fine U-Net per tile</td><td class="n">about 24 ms</td></tr>
+  <tr><td>Fine U-Net on all 186 test tiles</td><td class="n">about 4 s</td></tr>
+  <tr><td>Evaluating every policy, 3 budgets, 5 seeds (batch mode)</td><td class="n">about 50 s</td></tr>
+</table>
+<div class="box warn"><b>A fair warning about efficiency.</b> Our fine model is cheap enough that scanning every tile takes about 4 seconds, so there is little to save at this size. Picking tiles would start to matter for scenes thousands of times bigger, or with a much more expensive fine model. We report the cost per tile and do not claim a speed-up.</div>
+
+<h2>11. Limitations</h2>
+<ul>
+  <li><b>One study area.</b> Everything was trained and tested on a single polygon around Cairo and Giza, so we can't say how this carries over to other cities or climates.</li>
+  <li><b>Little data for the agent.</b> It learns from 190 distinct tiles; the test set has 186 tiles in 5 windows.</li>
+  <li><b>The labels are a product, not ground truth.</b> WorldCover is itself made from satellite images and has its own mistakes, so our scores show agreement with it, not with hand-drawn maps.</li>
+  <li><b>Models trained from scratch.</b> No pretrained encoder was used, and the fine model has fewer parameters than the coarse one. A stronger fine model would raise the prize available to selection.</li>
+  <li><b>Reward constants.</b> λ and β were set from the validation gain distribution and not tuned further. Other values might change the early stopping at the 50 % budget.</li>
+  <li><b>Picture demo.</b> It was trained on an RGB rendering of one area; water has too few pixels to evaluate selection; zoomed-in and ground-level pictures are unreliable.</li>
+  <li><b>Timing.</b> Load time of the container depends on free memory on the host (42 s to 470 s in our runs).</li>
+</ul>
+
+<h2>12. What we would do next</h2>
+<ol>
+  <li>Train on several cities so the agent sees far more than 190 tiles. This is the first fix we would try for the gap between training and test.</li>
+  <li>Give the agent better clues before it inspects a tile (texture, edge density, or disagreement between two cheap models), because the current features say almost nothing about the gain.</li>
+  <li>Use a stronger, pretrained fine model, so the gap between coarse and fine, and so the prize, is bigger.</li>
+  <li>Try much larger scenes, where skipping most tiles really saves time.</li>
+</ol>
+
+<h2 class="pb">13. Submission checklist (course rules)</h2>
+<table>
+  <tr><th>Requirement</th><th>Status</th></tr>
+  <tr><td>Image contains the code, trained weights and a README</td><td>Done (see section 10)</td></tr>
+  <tr><td>Default command loads the system and runs it; no training at run time</td><td>Done: the web demo starts; batch mode available</td></tr>
+  <tr><td>CPU only, evaluation under 5 minutes</td><td>Done: about 50 s</td></tr>
+  <tr><td>Pinned library versions and fixed seed</td><td>Done</td></tr>
+  <tr><td>Image pushed to a private registry, instructors added</td><td><span class="todo">Pending: needs the team's registry login; not pushed yet</span></td></tr>
+  <tr><td>Image pulled and run on a clean machine</td><td><span class="todo">Pending until the push</span> (the same image was already run with the graders' flags on a GitHub runner)</td></tr>
+  <tr><td>Moodle PDF: registry link, <code>docker pull</code> and <code>docker run</code> commands, report, slides, mentor comment</td><td><span class="todo">Link, commands and slides to be added; this document is the report</span></td></tr>
+  <tr><td>Mentor comment (saw the output, reasonable for the domain)</td><td><span class="todo">Not yet received from the mentor; to be attached here</span></td></tr>
+  <tr><td>Slides, track stated on slide 1 (Engineer), every member speaks</td><td><span class="todo">To be prepared</span></td></tr>
+</table>
+<h3>Commands for the graders</h3>
+<pre>docker pull &lt;registry&gt;/&lt;repository&gt;:&lt;tag&gt;
+docker run --rm -p 8000:8000 &lt;registry&gt;/&lt;repository&gt;:&lt;tag&gt;
+# then open http://127.0.0.1:8000  (health: /healthz)
+
+# batch evaluation from the same image
+docker run --rm --entrypoint python -v "$PWD/out":/out &lt;registry&gt;/&lt;repository&gt;:&lt;tag&gt; /app/src/run.py --data /data --out /out</pre>
+<p class="small">Replace the placeholders with the final names once the image is pushed. Without Docker: create a virtual environment, <code>pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu</code>, then <code>python src/run.py --data sample_data --out sample_out</code>.</p>
+
+<h2>14. Team contributions</h2>
+<table>
+  <tr><th>Area</th><th>Repository half</th></tr>
+  <tr><td>Data download and validation, spatial split, U-Nets, environment, agents and evaluation (<code>assets/ models/ scripts/ src/rltiles/ tests/</code>)</td><td>jana</td></tr>
+  <tr><td>Web demo and picture pipeline, Docker image and workflow, documentation (<code>src/web*, scripts/train_rgb.py, Dockerfile, .github, docs/</code>)</td><td>soha</td></tr>
+</table>
+<p class="small">This only shows how the files were divided into two equal parts so that both members could push. <span class="todo">Replace it with a short statement of who actually did what.</span></p>
+
+<h2>References</h2>
+<ol>
+  <li>Uzkent, B., Yeh, C., Ermon, S. (2020). Efficient object detection in large images using deep reinforcement learning. WACV 2020. arXiv:1912.03966.</li>
+  <li>Zanaga, D. et al. (2022). ESA WorldCover 10 m 2021 v200. Zenodo.</li>
+  <li>Drusch, M. et al. (2012). Sentinel-2: ESA's optical high-resolution mission for GMES operational services. Remote Sensing of Environment 120.</li>
+  <li>van Hasselt, H., Guez, A., Silver, D. (2016). Deep reinforcement learning with double Q-learning. AAAI 2016.</li>
+  <li>Ronneberger, O., Fischer, P., Brox, T. (2015). U-Net: convolutional networks for biomedical image segmentation. MICCAI 2015.</li>
+</ol>
+
+<h2>Appendix A. Files</h2>
+<table>
+  <tr><th>Path</th><th>Contents</th></tr>
+  <tr><td><code>docs/results/</code></td><td>results.csv, metrics.json, summary.md, budget_curves.png, selection_map.png, selected_tiles_dqn_25pct.csv</td></tr>
+  <tr><td><code>docs/logs/</code></td><td>Training logs of both U-Nets and the agents, data download log</td></tr>
+  <tr><td><code>models/</code></td><td>Built-up U-Nets, five DQN and five one-step agents, ridge model, scalers; <code>models/rgb/</code> for the picture demo</td></tr>
+  <tr><td><code>docs/project_understanding_report.md</code></td><td>The earlier design assessment of the proposal and the study area</td></tr>
+  <tr><td><code>docs/submission_metadata.md</code></td><td>Build, test and push instructions for the container</td></tr>
+</table>
+
+</body>
+</html>
